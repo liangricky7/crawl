@@ -1,7 +1,11 @@
 # Supabase CLI (brew install supabase/tap/supabase). Every schema change is a file in migrations/:
-#   supabase migration new <name>   write the SQL in the new file
+#   supabase migration new <name>   write the SQL in the new file (never edit one that's already pushed)
 #   supabase login                  once per machine
 #   supabase link --project-ref <ref from the project URL>   once per checkout (asks for the database password)
 #   supabase db push                applies migrations the project hasn't run yet
-# Everything else uses the CLI's defaults.
+# Change auth settings in the dashboard, never with `supabase config push`: this file leaves them at the
+# CLI's local defaults (localhost site URL), and pushing would overwrite the project's real ones.
 project_id = "crawl"
+
+[db]
+major_version = 17 # match the hosted project, so local tools test the same Postgres
