@@ -6,7 +6,7 @@ import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { Mode, photoUri, placeCache } from '../../../../src/api';
 import { MODE_META } from '../../../../src/FilterBar';
 import { fastest, metaPrefix, openLabel } from '../../../../src/format';
-import { colors, shadow } from '../../../../src/theme';
+import { colors, shadow, ui } from '../../../../src/theme';
 
 // Apple Maps dirflg: d = drive, w = walk, r = transit (no bike flag; Maps picks)
 const DIRFLG: Partial<Record<Mode, string>> = { car: 'd', walk: 'w', bus: 'r' };
@@ -28,9 +28,9 @@ export default function PlaceScreen() {
 
   // the cache only holds the last search; a cold open (e.g. app reload) has nothing to show
   if (!p) return (
-    <View style={[styles.root, styles.center]}>
+    <View style={[ui.root, styles.center]}>
       {back}
-      <Text style={styles.sub}>This place isn't loaded anymore. Search again.</Text>
+      <Text style={ui.sub}>This place isn't loaded anymore. Search again.</Text>
     </View>
   );
 
@@ -42,12 +42,13 @@ export default function PlaceScreen() {
   };
 
   return (
-    <View style={styles.root}>
+    <View style={ui.root}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={{ height: 300, backgroundColor: colors.hairline }}>
           <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={e => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}>
-            {p.photos.map(ph => (
+            {/* only up to the next photo: each one is a billed Photo call */}
+            {p.photos.slice(0, page + 2).map(ph => (
               <View key={ph.name}>
                 <Image source={{ uri: photoUri(ph.name, 800) }} style={{ width, height: 300 }} />
                 {ph.author && <Text style={styles.credit}>Photo: {ph.author}</Text>}
@@ -63,7 +64,7 @@ export default function PlaceScreen() {
 
         <View style={styles.body}>
           <Text style={styles.h1}>{p.name}</Text>
-          <Text style={styles.sub}>{metaPrefix(p)}<Text style={styles.bold}>{openLabel(p.closesAt)}</Text></Text>
+          <Text style={ui.sub}>{metaPrefix(p)}<Text style={styles.bold}>{openLabel(p.closesAt)}</Text></Text>
 
           <View style={styles.pills}>
             {(Object.entries(p.minutes) as [Mode, number][]).map(([m, min]) => (
@@ -74,9 +75,9 @@ export default function PlaceScreen() {
             ))}
           </View>
 
-          <Pressable onPress={directions} style={styles.cta} accessibilityRole="button">
+          <Pressable onPress={directions} style={[ui.cta, styles.ctaRow]} accessibilityRole="button">
             <Icon name="navigation-variant-outline" size={22} color={colors.cream} />
-            <Text style={styles.ctaText}>Directions</Text>
+            <Text style={ui.ctaText}>Directions</Text>
           </Pressable>
 
           <View style={styles.card}>
@@ -84,19 +85,19 @@ export default function PlaceScreen() {
               accessibilityRole="button" accessibilityState={{ expanded: hoursOpen }}>
               <Icon name="clock-outline" size={24} color={colors.ink} />
               <Text style={[styles.bold, { flex: 1 }]}>Hours</Text>
-              <Text style={styles.sub}>{openLabel(p.closesAt)}</Text>
+              <Text style={ui.sub}>{openLabel(p.closesAt)}</Text>
               <Icon name={hoursOpen ? 'chevron-up' : 'chevron-down'} size={22} color={colors.muted} />
             </Pressable>
-            {hoursOpen && p.hours.map(h => <Text key={h} style={[styles.sub, { paddingLeft: 50 }]}>{h}</Text>)}
+            {hoursOpen && p.hours.map(h => <Text key={h} style={[ui.sub, { paddingLeft: 50 }]}>{h}</Text>)}
             {p.address && (
               <View style={[styles.cardRow, styles.divider]}>
                 <Icon name="map-marker-outline" size={24} color={colors.ink} />
                 <Text style={styles.bold}>Address</Text>
-                <Text style={[styles.sub, { flex: 1, textAlign: 'right' }]}>{p.address}</Text>
+                <Text style={[ui.sub, { flex: 1, textAlign: 'right' }]}>{p.address}</Text>
               </View>
             )}
           </View>
-          <Text style={styles.google}>Google Maps</Text>
+          <Text style={ui.google}>Google Maps</Text>
         </View>
       </ScrollView>
       {back}
@@ -105,7 +106,6 @@ export default function PlaceScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
   center: { alignItems: 'center', justifyContent: 'center', padding: 24 },
   round: {
     position: 'absolute', left: 16, width: 48, height: 48, borderRadius: 24,
@@ -120,20 +120,14 @@ const styles = StyleSheet.create({
   dotOn: { backgroundColor: colors.ink },
   body: { padding: 20, gap: 14 },
   h1: { fontSize: 32, fontWeight: '700', color: colors.ink },
-  sub: { fontSize: 15, color: colors.muted },
   bold: { fontSize: 16, fontWeight: '600', color: colors.ink },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pill: {
     flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14,
     borderRadius: 20, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
   },
-  cta: {
-    flexDirection: 'row', gap: 8, height: 56, borderRadius: 16, backgroundColor: colors.green,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  ctaText: { color: colors.cream, fontSize: 19, fontWeight: '700' },
+  ctaRow: { flexDirection: 'row', gap: 8 },
   card: { borderRadius: 16, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white, paddingVertical: 4 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   divider: { borderTopWidth: 1, borderTopColor: colors.hairline },
-  google: { fontSize: 12, color: colors.muted, textAlign: 'center' },
 });

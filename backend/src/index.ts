@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { MODES, Mode, fetchIsochrone } from './isochrone';
-import { CATEGORIES, Category, photoUrl, searchPlaces } from './places';
+import { CATEGORIES, SearchOpts, photoUrl, searchPlaces } from './places';
 
 for (const k of ['TRAVELTIME_APP_ID', 'TRAVELTIME_API_KEY', 'GOOGLE_PLACES_API_KEY']) {
   if (!process.env[k]) {
@@ -21,29 +21,29 @@ const trip = {
   minutes: { type: 'integer', minimum: 1, maximum: 120 },
   modes: { type: 'array', minItems: 1, maxItems: 4, items: { enum: [...MODES] } },
 };
+const tripBody = { type: 'object', required: Object.keys(trip), additionalProperties: false, properties: trip };
+
+// a thrown upstream failure (TravelTime, Google) becomes a 502; validation 400s and rate-limit 429s pass through
+app.setErrorHandler((err: { statusCode?: number }, req, reply) => {
+  if (err.statusCode && err.statusCode < 500) return reply.send(err);
+  req.log.error(err);
+  return reply.code(502).send({ error: 'upstream_failed' });
+});
 
 // routes live in a plugin so they register after rate-limit has loaded and get wrapped by it
 app.register(async api => {
-  // the reachable area, for drawing
-  api.post<{ Body: Trip }>('/isochrone', {
-    schema: { body: { type: 'object', required: ['lat', 'lng', 'minutes', 'modes'], additionalProperties: false, properties: trip } },
-  }, async (req, reply) => {
+  api.post<{ Body: Trip }>('/isochrone', { schema: { body: tripBody } }, async req => {
     const { lat, lng, minutes, modes } = req.body;
-    try {
-      return { shapes: await fetchIsochrone({ lat, lng }, minutes, modes) };
-    } catch (err) {
-      req.log.error(err);
-      return reply.code(502).send({ error: 'isochrone_failed' });
-    }
+    return { shapes: await fetchIsochrone({ lat, lng }, minutes, modes) };
   });
 
   // places inside that area; recomputes the area server-side so a client can't send a huge fake polygon.
   // Billed (Google), so it gets its own tight limit (a route's config replaces the global limit).
-  api.post<{ Body: Trip & { query?: string; categories?: Category[]; prices?: number[] } }>('/places/search', {
+  api.post<{ Body: Trip & SearchOpts }>('/places/search', {
     config: { rateLimit: { max: 30, timeWindow: '1 hour' } },
     schema: {
       body: {
-        type: 'object', required: ['lat', 'lng', 'minutes', 'modes'], additionalProperties: false,
+        ...tripBody,
         properties: {
           ...trip,
           query: { type: 'string', maxLength: 100 },
@@ -52,19 +52,15 @@ app.register(async api => {
         },
       },
     },
-  }, async (req, reply) => {
+  }, async req => {
     const { lat, lng, minutes, modes, ...opts } = req.body;
-    try {
-      return { places: await searchPlaces({ latitude: lat, longitude: lng }, minutes, modes, opts) };
-    } catch (err) {
-      req.log.error(err);
-      return reply.code(502).send({ error: 'search_failed' });
-    }
+    return { places: await searchPlaces({ latitude: lat, longitude: lng }, minutes, modes, opts) };
   });
 
-  // 302 to Google's keyless photo URL; each hit is a billed Photo call, hence the limit
+  // 302 to Google's keyless photo URL; each hit is a billed Photo call, hence the limit (~20 thumbnails per search).
+  // Cached an hour so re-showing a row doesn't pay again; Google's photo links outlive that.
   api.get<{ Querystring: { name: string; w: number } }>('/places/photo', {
-    config: { rateLimit: { max: 150, timeWindow: '1 hour' } },
+    config: { rateLimit: { max: 600, timeWindow: '1 hour' } },
     schema: {
       querystring: {
         type: 'object', required: ['name'],
@@ -74,14 +70,7 @@ app.register(async api => {
         },
       },
     },
-  }, async (req, reply) => {
-    try {
-      return reply.redirect(await photoUrl(req.query.name, req.query.w));
-    } catch (err) {
-      req.log.error(err);
-      return reply.code(502).send({ error: 'photo_failed' });
-    }
-  });
+  }, async (req, reply) => reply.header('Cache-Control', 'public, max-age=3600').redirect(await photoUrl(req.query.name, req.query.w)));
 });
 
 // 0.0.0.0 so a phone on the same Wi-Fi can reach it

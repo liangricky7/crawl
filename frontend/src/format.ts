@@ -1,7 +1,5 @@
 import type { Mode, Place } from './api';
 
-const priceLabel = (p: number | null) => (p == null ? null : p === 0 ? 'Free' : '$'.repeat(p));
-
 // "Open until 10 PM"; no close time means open around the clock (search only returns open places)
 export function openLabel(closesAt: string | null) {
   if (!closesAt) return 'Open now';
@@ -14,4 +12,4 @@ export function fastest(p: Place): [Mode, number] | undefined {
 }
 
 // leading part of "Category, $$, Open until 10 PM"; the open label is styled bold separately
-export const metaPrefix = (p: Place) => [p.category, priceLabel(p.price)].filter(Boolean).map(x => `${x}, `).join('');
+export const metaPrefix = (p: Place) => [p.category, p.price == null ? null : p.price === 0 ? 'Free' : '$'.repeat(p.price)].filter(Boolean).map(x => `${x}, `).join('');
