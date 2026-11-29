@@ -1,14 +1,15 @@
 export const MODES = ['walk', 'bike', 'bus', 'car'] as const;
 export type Mode = (typeof MODES)[number];
 
-const TRAVELTIME_TYPE: Record<Mode, string> = {
+export const TRAVELTIME_TYPE: Record<Mode, string> = {
   walk: 'walking',
   bike: 'cycling',
   bus: 'public_transport', // includes walking legs
   car: 'driving',
 };
 
-type LatLng = { lat: number; lng: number };
+export type LatLng = { lat: number; lng: number };
+export type Point = { latitude: number; longitude: number };
 type Shape = { shell: LatLng[]; holes: LatLng[][] };
 
 export function buildTimeMapBody(origin: LatLng, minutes: number, modes: Mode[], now = new Date()) {
@@ -29,9 +30,9 @@ export function buildTimeMapBody(origin: LatLng, minutes: number, modes: Mode[],
 
 const toPoint = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
 
-export async function fetchIsochrone(origin: LatLng, minutes: number, modes: Mode[]) {
-  const body = buildTimeMapBody(origin, minutes, modes);
-  const res = await fetch('https://api.traveltimeapp.com/v4/time-map', {
+// shared by time-map and time-filter
+export async function travelTime(path: string, body: unknown) {
+  const res = await fetch(`https://api.traveltimeapp.com/v4/${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -40,9 +41,13 @@ export async function fetchIsochrone(origin: LatLng, minutes: number, modes: Mod
     },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`TravelTime ${res.status}: ${await res.text()}`);
+  if (!res.ok) throw new Error(`TravelTime ${path} ${res.status}: ${await res.text()}`);
+  return res.json() as Promise<any>;
+}
 
-  const { results } = (await res.json()) as { results: { search_id: string; shapes: Shape[] }[] };
+export async function fetchIsochrone(origin: LatLng, minutes: number, modes: Mode[]) {
+  const body = buildTimeMapBody(origin, minutes, modes);
+  const { results } = (await travelTime('time-map', body)) as { results: { search_id: string; shapes: Shape[] }[] };
   const wanted = body.unions ? 'union' : (body.departure_searches as { id: string }[])[0].id;
   // never fall back to a single mode's shape: that would silently understate the area
   const shapes = results.find(r => r.search_id === wanted)?.shapes;

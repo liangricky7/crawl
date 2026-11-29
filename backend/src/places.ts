@@ -1,0 +1,191 @@
+import { Mode, Point, TRAVELTIME_TYPE, fetchIsochrone, travelTime } from './isochrone';
+
+type Area = { coordinates: Point[]; holes: Point[][] }[];
+type Rect = { low: Point; high: Point };
+
+export const CATEGORIES = { restaurants: 'restaurant', bars: 'bar', cafes: 'cafe', dessert: 'dessert_shop' } as const;
+export type Category = keyof typeof CATEGORIES;
+const PRICE_LEVELS: Record<number, string[]> = {
+  1: ['PRICE_LEVEL_INEXPENSIVE'],
+  2: ['PRICE_LEVEL_MODERATE'],
+  3: ['PRICE_LEVEL_EXPENSIVE', 'PRICE_LEVEL_VERY_EXPENSIVE'],
+};
+const PRICE_NUM: Record<string, number> = {
+  PRICE_LEVEL_FREE: 0, PRICE_LEVEL_INEXPENSIVE: 1, PRICE_LEVEL_MODERATE: 2, PRICE_LEVEL_EXPENSIVE: 3, PRICE_LEVEL_VERY_EXPENSIVE: 3, // app's scale tops out at $$$
+};
+
+// The field mask picks the billing SKU, so it lives here and nowhere else.
+// priceLevel + currentOpeningHours make this Text Search Enterprise ($35/1000, 1000 free/month);
+// address and photos ride along at no extra cost, which is why the place page needs no Details call.
+const FIELD_MASK = [
+  'places.id', 'places.displayName', 'places.location', 'places.primaryTypeDisplayName',
+  'places.priceLevel', 'places.currentOpeningHours', 'places.formattedAddress', 'places.photos',
+].join(',');
+
+const TARGET = 20;
+const MAX_CALLS = 6; // worst case ≈ 6 × $0.035 = $0.21 per search, however many categories
+// v3: revisit cost once usage passes the 1000 free Enterprise calls/month (lower MAX_CALLS, cache results, or drop fields)
+const KM_PER_DEG = 111.32;
+
+// ray casting; fine for city-sized rings that don't cross the antimeridian
+export function inside(p: Point, ring: Point[]): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a.latitude > p.latitude) !== (b.latitude > p.latitude) &&
+        p.longitude < ((b.longitude - a.longitude) * (p.latitude - a.latitude)) / (b.latitude - a.latitude) + a.longitude) hit = !hit;
+  }
+  return hit;
+}
+
+export const inArea = (p: Point, area: Area) =>
+  area.some(s => inside(p, s.coordinates) && !s.holes.some(h => inside(p, h)));
+
+const km = (a: Point, b: Point) => {
+  const dy = (a.latitude - b.latitude) * KM_PER_DEG;
+  const dx = (a.longitude - b.longitude) * KM_PER_DEG * Math.cos((a.latitude * Math.PI) / 180);
+  return Math.hypot(dx, dy);
+};
+
+// grid×grid tiles over the area's bounding box, only those touching the area, nearest to origin first.
+// The grid comes from the call budget so the whole area gets searched, not just the tiles by the origin
+// (small tiles spent all 6 calls on empty blocks near home while the restaurants were farther out).
+// ponytail: "touching" = a corner/center inside the area or an area vertex inside the tile; a thin
+// sliver crossing a tile edge-to-edge can be missed, which only loses a few edge places.
+export function tiles(origin: Point, area: Area, grid: number): Rect[] {
+  const pts = area.flatMap(s => s.coordinates);
+  const lats = pts.map(p => p.latitude), lngs = pts.map(p => p.longitude);
+  const s = Math.min(...lats), n = Math.max(...lats), w = Math.min(...lngs), e = Math.max(...lngs);
+  const dLat = (n - s) / grid, dLng = (e - w) / grid;
+
+  const out: { rect: Rect; d: number }[] = [];
+  for (let i = 0; i < grid; i++) {
+    for (let j = 0; j < grid; j++) {
+      const low = { latitude: s + i * dLat, longitude: w + j * dLng };
+      const high = { latitude: s + (i + 1) * dLat, longitude: w + (j + 1) * dLng };
+      const c = { latitude: (low.latitude + high.latitude) / 2, longitude: (low.longitude + high.longitude) / 2 };
+      const samples = [c, low, high, { latitude: low.latitude, longitude: high.longitude }, { latitude: high.latitude, longitude: low.longitude }];
+      const touches = samples.some(p => inArea(p, area)) || pts.some(p =>
+        p.latitude >= low.latitude && p.latitude <= high.latitude && p.longitude >= low.longitude && p.longitude <= high.longitude);
+      if (touches) out.push({ rect: { low, high }, d: km(origin, c) });
+    }
+  }
+  return out.sort((a, b) => a.d - b.d).map(t => t.rect);
+}
+
+export type SearchOpts = { query?: string; categories?: Category[]; prices?: number[] };
+
+export function textSearchBody(rect: Rect, { query, category, prices }: { query?: string; category?: Category; prices?: number[] }) {
+  return {
+    // textQuery is required; with nothing typed, fall back to the category or a broad "what's next" query
+    textQuery: query?.trim() || category || 'food and drink',
+    pageSize: 20,
+    openNow: true,
+    locationRestriction: { rectangle: rect },
+    ...(category && { includedType: CATEGORIES[category], strictTypeFiltering: true }),
+    ...(prices?.length && { priceLevels: prices.flatMap(p => PRICE_LEVELS[p]) }),
+  };
+}
+
+async function textSearch(body: unknown): Promise<any[]> {
+  const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY ?? '',
+      'X-Goog-FieldMask': FIELD_MASK,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Places searchText ${res.status}: ${await res.text()}`);
+  return ((await res.json()) as { places?: any[] }).places ?? [];
+}
+
+export function toPlace(p: any) {
+  return {
+    id: p.id as string,
+    name: p.displayName?.text as string,
+    category: (p.primaryTypeDisplayName?.text ?? null) as string | null,
+    price: (PRICE_NUM[p.priceLevel] ?? null) as number | null,
+    location: p.location as Point,
+    closesAt: (p.currentOpeningHours?.nextCloseTime ?? null) as string | null, // null = open 24h / unknown
+    hours: (p.currentOpeningHours?.weekdayDescriptions ?? []) as string[],
+    address: (p.formattedAddress ?? null) as string | null,
+    // Google requires showing photo author attributions wherever the photo shows
+    photos: ((p.photos ?? []) as any[]).slice(0, 3).map(ph => ({
+      name: ph.name as string,
+      author: (ph.authorAttributions?.[0]?.displayName ?? null) as string | null,
+    })),
+    minutes: {} as Partial<Record<Mode, number>>,
+  };
+}
+export type Place = ReturnType<typeof toPlace>;
+
+// Exact minutes per selected mode. Limit is 2× the search time so places right on the polygon edge
+// (where the time-map shape is approximate) still get a number instead of vanishing.
+export function timeFilterBody(origin: Point, places: Place[], minutes: number, modes: Mode[], now = new Date()) {
+  return {
+    locations: [
+      { id: 'origin', coords: { lat: origin.latitude, lng: origin.longitude } },
+      ...places.map(p => ({ id: p.id, coords: { lat: p.location.latitude, lng: p.location.longitude } })),
+    ],
+    departure_searches: [...new Set(modes)].map(m => ({
+      id: m,
+      departure_location_id: 'origin',
+      arrival_location_ids: places.map(p => p.id),
+      departure_time: now.toISOString(),
+      travel_time: Math.min(minutes * 120, 14400),
+      properties: ['travel_time'],
+      transportation: { type: TRAVELTIME_TYPE[m] },
+    })),
+  };
+}
+
+export async function searchPlaces(origin: Point, minutes: number, modes: Mode[], opts: SearchOpts) {
+  const area = await fetchIsochrone({ lat: origin.latitude, lng: origin.longitude }, minutes, modes);
+  const found = new Map<string, Place>();
+  // Text Search takes one includedType, so each category is its own call per tile; all share the MAX_CALLS budget
+  const cats = opts.categories?.length ? opts.categories : [undefined];
+  // ponytail: 1 category = 2×2 tiles, 2+ = one tile for the whole area; each call returns Google's top 20,
+  // so a dense area can still have more spots than we see. Paging (nextPageToken) is the upgrade.
+  const grid = Math.max(1, Math.floor(Math.sqrt(MAX_CALLS / cats.length)));
+  const calls = tiles(origin, area, grid).flatMap(rect => cats.map(category => textSearchBody(rect, { ...opts, category }))).slice(0, MAX_CALLS);
+  // ponytail: calls run one at a time so we stop as soon as there are enough; batch 2–3 in parallel if latency bites
+  for (const [i, body] of calls.entries()) {
+    for (const raw of await textSearch(body)) {
+      const p = toPlace(raw);
+      if (p.location && inArea(p.location, area)) found.set(p.id, p);
+    }
+    // calls go tile by tile, so the first cats.length calls cover every category once before we may stop
+    if (found.size >= TARGET && i >= cats.length - 1) break;
+  }
+  const places = [...found.values()];
+  if (!places.length) return [];
+
+  let results;
+  try {
+    ({ results } = await travelTime('time-filter', timeFilterBody(origin, places, minutes, modes)));
+  } catch (err) {
+    console.error(err);
+    return places.slice(0, TARGET); // Google already billed these; show them without minutes rather than fail
+  }
+  for (const r of results as { search_id: Mode; locations: { id: string; properties: { travel_time: number }[] }[] }[]) {
+    for (const l of r.locations) {
+      const p = found.get(l.id);
+      if (p) p.minutes[r.search_id] = Math.round(l.properties[0].travel_time / 60);
+    }
+  }
+  const fastest = (p: Place) => Math.min(...Object.values(p.minutes));
+  // unreachable by every mode = only "inside" because the polygon is approximate; drop it
+  return places.filter(p => Object.keys(p.minutes).length).sort((a, b) => fastest(a) - fastest(b)).slice(0, TARGET);
+}
+
+// Photo bytes come from Google's CDN; we only resolve the keyless URL so the API key never reaches the app.
+export async function photoUrl(name: string, width: number) {
+  const res = await fetch(
+    `https://places.googleapis.com/v1/${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`,
+    { headers: { 'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY ?? '' } },
+  );
+  if (!res.ok) throw new Error(`Places photo ${res.status}: ${await res.text()}`);
+  return ((await res.json()) as { photoUri: string }).photoUri;
+}
