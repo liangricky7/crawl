@@ -1,3 +1,5 @@
+import { StyleSheet } from 'react-native';
+
 // Sampled from docs/design/Home-hi-fi
 export const colors = {
   cream: '#FCF9F2',
@@ -16,3 +18,13 @@ export const shadow = {
   shadowOffset: { width: 0, height: 2 },
   elevation: 4,
 };
+
+// styles shared across screens
+export const ui = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.cream },
+  sub: { fontSize: 15, color: colors.muted },
+  cta: { height: 56, borderRadius: 16, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  ctaText: { color: colors.cream, fontSize: 19, fontWeight: '700' },
+  google: { fontSize: 12, color: colors.muted, textAlign: 'center' }, // Google attribution, required where Places data shows
+  on: { backgroundColor: colors.green, borderColor: colors.green }, // selected pill / chip / checkbox
+});

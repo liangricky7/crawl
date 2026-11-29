@@ -8,7 +8,7 @@ export const TRAVELTIME_TYPE: Record<Mode, string> = {
   car: 'driving',
 };
 
-export type LatLng = { lat: number; lng: number };
+type LatLng = { lat: number; lng: number };
 export type Point = { latitude: number; longitude: number };
 type Shape = { shell: LatLng[]; holes: LatLng[][] };
 
@@ -30,14 +30,13 @@ export function buildTimeMapBody(origin: LatLng, minutes: number, modes: Mode[],
 
 const toPoint = (p: LatLng) => ({ latitude: p.lat, longitude: p.lng });
 
-// shared by time-map and time-filter
 export async function travelTime(path: string, body: unknown) {
   const res = await fetch(`https://api.traveltimeapp.com/v4/${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Application-Id': process.env.TRAVELTIME_APP_ID ?? '',
-      'X-Api-Key': process.env.TRAVELTIME_API_KEY ?? '',
+      'X-Application-Id': process.env.TRAVELTIME_APP_ID!,
+      'X-Api-Key': process.env.TRAVELTIME_API_KEY!,
     },
     body: JSON.stringify(body),
   });

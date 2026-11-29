@@ -23,12 +23,11 @@ const FIELD_MASK = [
 ].join(',');
 
 const TARGET = 20;
-const MAX_CALLS = 6; // worst case ≈ 6 × $0.035 = $0.21 per search, however many categories
-// v3: revisit cost once usage passes the 1000 free Enterprise calls/month (lower MAX_CALLS, cache results, or drop fields)
-const KM_PER_DEG = 111.32;
+// At most 4 Text Search calls per search (≈ 4 × $0.035 = $0.14): 2×2 tiles for one category, or one call per category.
+// v3: revisit cost once usage passes the 1000 free Enterprise calls/month (fewer tiles, cache results, or drop fields)
 
 // ray casting; fine for city-sized rings that don't cross the antimeridian
-export function inside(p: Point, ring: Point[]): boolean {
+function inside(p: Point, ring: Point[]): boolean {
   let hit = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const a = ring[i], b = ring[j];
@@ -41,15 +40,9 @@ export function inside(p: Point, ring: Point[]): boolean {
 export const inArea = (p: Point, area: Area) =>
   area.some(s => inside(p, s.coordinates) && !s.holes.some(h => inside(p, h)));
 
-const km = (a: Point, b: Point) => {
-  const dy = (a.latitude - b.latitude) * KM_PER_DEG;
-  const dx = (a.longitude - b.longitude) * KM_PER_DEG * Math.cos((a.latitude * Math.PI) / 180);
-  return Math.hypot(dx, dy);
-};
-
 // grid×grid tiles over the area's bounding box, only those touching the area, nearest to origin first.
-// The grid comes from the call budget so the whole area gets searched, not just the tiles by the origin
-// (small tiles spent all 6 calls on empty blocks near home while the restaurants were farther out).
+// Few big tiles so the whole area gets searched, not just the blocks by the origin
+// (small tiles spent every call on empty blocks near home while the restaurants were farther out).
 // ponytail: "touching" = a corner/center inside the area or an area vertex inside the tile; a thin
 // sliver crossing a tile edge-to-edge can be missed, which only loses a few edge places.
 export function tiles(origin: Point, area: Area, grid: number): Rect[] {
@@ -57,6 +50,7 @@ export function tiles(origin: Point, area: Area, grid: number): Rect[] {
   const lats = pts.map(p => p.latitude), lngs = pts.map(p => p.longitude);
   const s = Math.min(...lats), n = Math.max(...lats), w = Math.min(...lngs), e = Math.max(...lngs);
   const dLat = (n - s) / grid, dLng = (e - w) / grid;
+  const cos = Math.cos((origin.latitude * Math.PI) / 180); // only for sorting by distance
 
   const out: { rect: Rect; d: number }[] = [];
   for (let i = 0; i < grid; i++) {
@@ -67,7 +61,7 @@ export function tiles(origin: Point, area: Area, grid: number): Rect[] {
       const samples = [c, low, high, { latitude: low.latitude, longitude: high.longitude }, { latitude: high.latitude, longitude: low.longitude }];
       const touches = samples.some(p => inArea(p, area)) || pts.some(p =>
         p.latitude >= low.latitude && p.latitude <= high.latitude && p.longitude >= low.longitude && p.longitude <= high.longitude);
-      if (touches) out.push({ rect: { low, high }, d: km(origin, c) });
+      if (touches) out.push({ rect: { low, high }, d: Math.hypot(c.latitude - origin.latitude, (c.longitude - origin.longitude) * cos) });
     }
   }
   return out.sort((a, b) => a.d - b.d).map(t => t.rect);
@@ -87,19 +81,21 @@ export function textSearchBody(rect: Rect, { query, category, prices }: { query?
   };
 }
 
-async function textSearch(body: unknown): Promise<any[]> {
-  const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY ?? '',
-      'X-Goog-FieldMask': FIELD_MASK,
-    },
-    body: JSON.stringify(body),
+async function google(path: string, init: RequestInit = {}): Promise<any> {
+  const res = await fetch(`https://places.googleapis.com/v1/${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY!, ...init.headers },
   });
-  if (!res.ok) throw new Error(`Places searchText ${res.status}: ${await res.text()}`);
-  return ((await res.json()) as { places?: any[] }).places ?? [];
+  if (!res.ok) throw new Error(`Places ${path.split('?')[0]} ${res.status}: ${await res.text()}`);
+  return res.json();
 }
+
+const textSearch = async (body: unknown): Promise<any[]> =>
+  (await google('places:searchText', { method: 'POST', headers: { 'X-Goog-FieldMask': FIELD_MASK }, body: JSON.stringify(body) })).places ?? [];
+
+// Photo bytes come from Google's CDN; we only resolve the keyless URL so the API key never reaches the app.
+export const photoUrl = async (name: string, width: number): Promise<string> =>
+  (await google(`${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`)).photoUri;
 
 export function toPlace(p: any) {
   return {
@@ -144,20 +140,22 @@ export function timeFilterBody(origin: Point, places: Place[], minutes: number, 
 export async function searchPlaces(origin: Point, minutes: number, modes: Mode[], opts: SearchOpts) {
   const area = await fetchIsochrone({ lat: origin.latitude, lng: origin.longitude }, minutes, modes);
   const found = new Map<string, Place>();
-  // Text Search takes one includedType, so each category is its own call per tile; all share the MAX_CALLS budget
+  const keep = (raws: any[]) => {
+    for (const p of raws.map(toPlace)) if (p.location && inArea(p.location, area)) found.set(p.id, p);
+  };
+  // Text Search takes one includedType, so each category is its own call.
+  // ponytail: each call returns Google's top 20, so a dense area can have more spots than we see; paging is the upgrade.
   const cats = opts.categories?.length ? opts.categories : [undefined];
-  // ponytail: 1 category = 2×2 tiles, 2+ = one tile for the whole area; each call returns Google's top 20,
-  // so a dense area can still have more spots than we see. Paging (nextPageToken) is the upgrade.
-  const grid = Math.max(1, Math.floor(Math.sqrt(MAX_CALLS / cats.length)));
-  const calls = tiles(origin, area, grid).flatMap(rect => cats.map(category => textSearchBody(rect, { ...opts, category }))).slice(0, MAX_CALLS);
-  // ponytail: calls run one at a time so we stop as soon as there are enough; batch 2–3 in parallel if latency bites
-  for (const [i, body] of calls.entries()) {
-    for (const raw of await textSearch(body)) {
-      const p = toPlace(raw);
-      if (p.location && inArea(p.location, area)) found.set(p.id, p);
+  if (cats.length > 1) {
+    // one whole-area call per category, all needed anyway, so run them together
+    const bodies = tiles(origin, area, 1).flatMap(rect => cats.map(category => textSearchBody(rect, { ...opts, category })));
+    (await Promise.all(bodies.map(textSearch))).forEach(keep);
+  } else {
+    // 2×2 tiles nearest first, one at a time so we stop (and stop paying) once there are enough
+    for (const rect of tiles(origin, area, 2)) {
+      keep(await textSearch(textSearchBody(rect, { ...opts, category: cats[0] })));
+      if (found.size >= TARGET) break;
     }
-    // calls go tile by tile, so the first cats.length calls cover every category once before we may stop
-    if (found.size >= TARGET && i >= cats.length - 1) break;
   }
   const places = [...found.values()];
   if (!places.length) return [];
@@ -178,14 +176,4 @@ export async function searchPlaces(origin: Point, minutes: number, modes: Mode[]
   const fastest = (p: Place) => Math.min(...Object.values(p.minutes));
   // unreachable by every mode = only "inside" because the polygon is approximate; drop it
   return places.filter(p => Object.keys(p.minutes).length).sort((a, b) => fastest(a) - fastest(b)).slice(0, TARGET);
-}
-
-// Photo bytes come from Google's CDN; we only resolve the keyless URL so the API key never reaches the app.
-export async function photoUrl(name: string, width: number) {
-  const res = await fetch(
-    `https://places.googleapis.com/v1/${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`,
-    { headers: { 'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY ?? '' } },
-  );
-  if (!res.ok) throw new Error(`Places photo ${res.status}: ${await res.text()}`);
-  return ((await res.json()) as { photoUri: string }).photoUri;
 }

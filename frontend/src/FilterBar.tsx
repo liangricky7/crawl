@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import type { Mode } from './api';
-import { colors, shadow } from './theme';
+import { colors, shadow, ui } from './theme';
 
 export const MODE_META: Record<Mode, { label: string; icon: keyof typeof Icon.glyphMap }> = {
   walk: { label: 'Walk', icon: 'walk' },
@@ -64,9 +64,7 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
                   accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
                   <Icon name={MODE_META[m].icon} size={24} color={colors.ink} />
                   <Text style={[styles.bold, { flex: 1 }]}>{MODE_META[m].label}</Text>
-                  <View style={[styles.check, on && styles.checkOn]}>
-                    {on && <Icon name="check" size={16} color={colors.cream} />}
-                  </View>
+                  <Check on={on} />
                 </Pressable>
               );
             })}
@@ -83,7 +81,7 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
           </View>
           <View style={styles.presets}>
             {PRESETS.map(p => (
-              <Pressable key={p} onPress={() => onMinutes(p)} style={[styles.preset, p === minutes && styles.presetOn]}>
+              <Pressable key={p} onPress={() => onMinutes(p)} style={[styles.preset, p === minutes && ui.on]}>
                 <Text style={[styles.bold, p === minutes && { color: colors.cream }]}>{p}</Text>
               </Pressable>
             ))}
@@ -129,7 +127,7 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
 
 function Pill({ active, onPress, label, children }: { active: boolean; onPress: () => void; label: string; children: React.ReactNode }) {
   return (
-    <Pressable onPress={onPress} style={[styles.pill, active && styles.pillOn]} accessibilityLabel={label} accessibilityRole="button">
+    <Pressable onPress={onPress} style={[styles.pill, active && ui.on]} accessibilityLabel={label} accessibilityRole="button">
       {children}
       <Icon name={active ? 'chevron-down' : 'chevron-up'} size={20} color={active ? colors.cream : colors.ink} />
     </Pressable>
@@ -145,11 +143,13 @@ function PriceRow({ sign, label, sub, on, onPress }: { sign: string; label: stri
         <Text style={styles.bold}>{label}</Text>
         <Text style={styles.small}>{sub}</Text>
       </View>
-      <View style={[styles.check, on && styles.checkOn]}>
-        {on && <Icon name="check" size={16} color={colors.cream} />}
-      </View>
+      <Check on={on} />
     </Pressable>
   );
+}
+
+function Check({ on }: { on: boolean }) {
+  return <View style={[styles.check, on && ui.on]}>{on && <Icon name="check" size={16} color={colors.cream} />}</View>;
 }
 
 function Card({ title, subtitle, onDone, children }: { title: string; subtitle?: string; onDone: () => void; children: React.ReactNode }) {
@@ -182,7 +182,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 48,
     borderRadius: 14, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.hairline, ...shadow,
   },
-  pillOn: { backgroundColor: colors.green, borderColor: colors.green },
   square: {
     width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.hairline, ...shadow,
@@ -204,12 +203,10 @@ const styles = StyleSheet.create({
   },
   modeBtnOn: { borderColor: colors.green, borderWidth: 2 },
   check: { width: 24, height: 24, borderRadius: 6, borderWidth: 1.5, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
-  checkOn: { backgroundColor: colors.green, borderColor: colors.green },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.white, borderRadius: 14, padding: 8 },
   stepBtn: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cream },
   big: { fontSize: 34, fontWeight: '700', color: colors.ink },
   unit: { fontSize: 18, fontWeight: '400' },
   presets: { flexDirection: 'row', gap: 8 },
   preset: { flex: 1, height: 40, borderRadius: 10, borderWidth: 1, borderColor: colors.hairline, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
-  presetOn: { backgroundColor: colors.green, borderColor: colors.green },
 });

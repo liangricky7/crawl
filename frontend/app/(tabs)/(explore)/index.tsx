@@ -10,8 +10,9 @@ import { Category, Mode, Place, Shape, fetchIsochrone, photoUri, searchPlaces } 
 import { FilterBar, MODE_META } from '../../../src/FilterBar';
 import { inside } from '../../../src/geo';
 import { fastest, metaPrefix, openLabel } from '../../../src/format';
-import { colors, shadow } from '../../../src/theme';
+import { colors, shadow, ui } from '../../../src/theme';
 
+const WASH = { fillColor: colors.isoMask, strokeColor: 'transparent', strokeWidth: 0 };
 const US_CENTER = { latitude: 39.5, longitude: -98.35, latitudeDelta: 40, longitudeDelta: 40 };
 // index 0 = just the handle (full map), 1 = default open, 2 = list fully up.
 // The search view sizes itself to its content (dynamic sizing adds that height as index 1).
@@ -104,7 +105,7 @@ export default function Explore() {
         setShapes(next);
         setError(null);
         fit(next);
-      } catch (e) {
+      } catch {
         if (!ctrl.signal.aborted) {
           setShapes([]); // don't leave the old origin's area looking current
           setError("Couldn't load the travel area. Try again.");
@@ -139,11 +140,30 @@ export default function Explore() {
     }
   };
 
+  // built only when the area changes: thousands of outline points shouldn't be resent to the map on every keystroke
+  const areaLayer = useMemo(() => (
+    <>
+      {shapes.length > 0 && (
+        // wash outside: a big box with every reachable area cut out
+        <Polygon coordinates={maskBox(shapes)} holes={shapes.map(s => s.coordinates)} {...WASH} />
+      )}
+      {shapes.flatMap((s, i) => s.holes.map((h, j) => (
+        // unreachable pockets get the wash too, minus any reachable islands sitting inside them
+        <Polygon key={`p${i}-${j}`} coordinates={h} {...WASH}
+          holes={shapes.filter((o, k) => k !== i && inside(o.coordinates[0], h)).map(o => o.coordinates)} />
+      )))}
+      {shapes.map((s, i) => (
+        <Polygon key={i} coordinates={s.coordinates} holes={s.holes}
+          fillColor="transparent" strokeColor={colors.green} strokeWidth={1.5} />
+      ))}
+    </>
+  ), [shapes]);
+
   const open = (p: Place) => router.push({ pathname: '/place/[id]', params: { id: p.id } });
   const modeWords = modes.map(m => MODE_META[m].label.toLowerCase()).join(' or ');
 
   return (
-    <View style={styles.root} onLayout={e => setRootH(e.nativeEvent.layout.height)}>
+    <View style={ui.root} onLayout={e => setRootH(e.nativeEvent.layout.height)}>
       <MapView
         ref={map}
         style={StyleSheet.absoluteFill}
@@ -155,24 +175,11 @@ export default function Explore() {
         rotateEnabled={false}
         onLongPress={e => setPin(e.nativeEvent.coordinate)}
       >
-        {shapes.length > 0 && (
-          // wash outside: a big box with every reachable area cut out
-          <Polygon coordinates={maskBox(shapes)} holes={shapes.map(s => s.coordinates)}
-            fillColor={colors.isoMask} strokeColor="transparent" strokeWidth={0} />
-        )}
-        {shapes.flatMap((s, i) => s.holes.map((h, j) => (
-          // unreachable pockets get the wash too, minus any reachable islands sitting inside them
-          <Polygon key={`p${i}-${j}`} coordinates={h}
-            holes={shapes.filter((o, k) => k !== i && inside(o.coordinates[0], h)).map(o => o.coordinates)}
-            fillColor={colors.isoMask} strokeColor="transparent" strokeWidth={0} />
-        )))}
-        {shapes.map((s, i) => (
-          <Polygon key={i} coordinates={s.coordinates} holes={s.holes}
-            fillColor="transparent" strokeColor={colors.green} strokeWidth={1.5} />
-        ))}
+        {areaLayer}
         {pin && <Marker coordinate={pin} pinColor={colors.green} />}
         {list.map((p, i) => (
-          <Marker key={p.id} coordinate={p.location} onPress={() => open(p)} accessibilityLabel={`${i + 1}. ${p.name}`}>
+          <Marker key={p.id} coordinate={p.location} onPress={() => open(p)} accessibilityLabel={`${i + 1}. ${p.name}`}
+            tracksViewChanges={false}>
             <View style={styles.pin}><Text style={styles.pinText}>{i + 1}</Text></View>
           </Marker>
         ))}
@@ -224,18 +231,18 @@ export default function Explore() {
                   </Pressable>
                   <Text style={styles.h1}>{places.length} {places.length === 1 ? 'spot' : 'spots'}</Text>
                 </View>
-                <Text style={styles.sub}>Open now, within {minutes} min by {modeWords}</Text>
+                <Text style={ui.sub}>Open now, within {minutes} min by {modeWords}</Text>
                 <View style={styles.chips}>
                   {SORTS.map(s => (
-                    <Pressable key={s.id} onPress={() => setSort(s.id)} style={[styles.chip, sort === s.id && styles.chipOn]}>
+                    <Pressable key={s.id} onPress={() => setSort(s.id)} style={[styles.chip, sort === s.id && ui.on]}>
                       <Text style={[styles.chipText, sort === s.id && { color: colors.cream }]}>{s.label}</Text>
                     </Pressable>
                   ))}
                 </View>
               </View>
             }
-            ListEmptyComponent={<Text style={styles.sub}>No open spots found. Try more time, another mode, or another category.</Text>}
-            ListFooterComponent={places.length ? <Text style={styles.google}>Google Maps</Text> : undefined}
+            ListEmptyComponent={<Text style={ui.sub}>No open spots found. Try more time, another mode, or another category.</Text>}
+            ListFooterComponent={places.length ? <Text style={[ui.google, { marginTop: 12 }]}>Google Maps</Text> : undefined}
             renderItem={({ item: p, index }: { item: Place; index: number }) => <Row p={p} n={index + 1} onPress={() => open(p)} />}
           />
         ) : (
@@ -254,7 +261,7 @@ export default function Explore() {
                   {categories.map(id => {
                     const c = CATEGORIES.find(x => x.id === id)!;
                     return (
-                      <Pressable key={id} onPress={() => setCategories(categories.filter(x => x !== id))} style={[styles.chip, styles.chipOn]}
+                      <Pressable key={id} onPress={() => setCategories(categories.filter(x => x !== id))} style={[styles.chip, ui.on]}
                         accessibilityRole="button" accessibilityLabel={`Remove ${c.label}`}>
                         <Icon name={c.icon} size={18} color={colors.cream} />
                         <Text style={[styles.chipText, { color: colors.cream, fontWeight: '600' }]}>{c.label}</Text>
@@ -280,10 +287,10 @@ export default function Explore() {
                   ))}
                 </ScrollView>
               )}
-              {searchError && <Text style={styles.sub}>{searchError}</Text>}
-              <Pressable onPress={search} disabled={!origin || searching} style={[styles.cta, !origin && { opacity: 0.5 }]}
+              {searchError && <Text style={ui.sub}>{searchError}</Text>}
+              <Pressable onPress={search} disabled={!origin || searching} style={[ui.cta, !origin && { opacity: 0.5 }]}
                 accessibilityRole="button">
-                {searching ? <ActivityIndicator color={colors.cream} /> : <Text style={styles.ctaText}>Show All Spots</Text>}
+                {searching ? <ActivityIndicator color={colors.cream} /> : <Text style={ui.ctaText}>Show All Spots</Text>}
               </Pressable>
             </Animated.View>
           </BottomSheetView>
@@ -318,7 +325,6 @@ function Row({ p, n, onPress }: { p: Place; n: number; onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
   banner: {
     position: 'absolute', top: 64, alignSelf: 'center', maxWidth: '90%',
     backgroundColor: colors.cream, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, ...shadow,
@@ -344,13 +350,9 @@ const styles = StyleSheet.create({
     borderRadius: 12, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
   },
   clear: { height: 40, justifyContent: 'center', paddingHorizontal: 4 },
-  chipOn: { backgroundColor: colors.green, borderColor: colors.green },
   chipText: { fontSize: 15, color: colors.ink },
-  cta: { height: 56, borderRadius: 16, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
-  ctaText: { color: colors.cream, fontSize: 19, fontWeight: '700' },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -8 },
   h1: { fontSize: 30, fontWeight: '700', color: colors.ink },
-  sub: { fontSize: 15, color: colors.muted },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12,
     borderBottomWidth: 1, borderBottomColor: colors.hairline,
@@ -360,5 +362,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 17, fontWeight: '700', color: colors.ink },
   meta: { fontSize: 14, color: colors.muted },
   metaBold: { fontWeight: '600', color: colors.ink },
-  google: { fontSize: 12, color: colors.muted, textAlign: 'center', marginTop: 12 },
 });
