@@ -13,8 +13,9 @@ export type Point = { latitude: number; longitude: number };
 type Shape = { shell: LatLng[]; holes: LatLng[][] };
 
 export function buildTimeMapBody(origin: LatLng, minutes: number, modes: Mode[], now = new Date()) {
-  // walking is already part of a transit search, so it adds nothing to the union
-  const effective = [...new Set(modes)].filter(m => !(m === 'walk' && modes.includes('bus')));
+  // walk stays in the union even with bus: TravelTime caps walking inside a transit trip,
+  // so a long walk-only reach would otherwise be cut off
+  const effective = [...new Set(modes)];
   const body: Record<string, unknown> = {
     departure_searches: effective.map(m => ({
       id: m,

@@ -13,10 +13,9 @@ test('single mode: one search, no union', () => {
   assert.equal(b.unions, undefined);
 });
 
-test('walk + bus collapses to transit only', () => {
-  const b: any = buildTimeMapBody(o, 15, ['walk', 'bus']);
-  assert.deepEqual(ids(b), ['bus']);
-  assert.equal(b.unions, undefined);
+test('walk + bus keeps walking in the union', () => {
+  const b: any = buildTimeMapBody(o, 30, ['walk', 'bus']);
+  assert.deepEqual(b.unions, [{ id: 'union', search_ids: ['walk', 'bus'] }]);
 });
 
 test('multiple modes produce a union', () => {
