@@ -15,19 +15,16 @@ test('inArea respects shells and holes', () => {
   assert.equal(inArea(pt(30.5, -91.18), area), false); // outside
 });
 
-test('tiles cover the area, nearest first', () => {
-  const t = tiles(origin, area, 2);
+test('tiles cover the area', () => {
+  const t = tiles(area, 2);
   assert.equal(t.length, 4);
-  const center = (r: (typeof t)[0]) => pt((r.low.latitude + r.high.latitude) / 2, (r.low.longitude + r.high.longitude) / 2);
-  const d = t.map(r => Math.hypot(center(r).latitude - origin.latitude, (center(r).longitude - origin.longitude) * Math.cos((origin.latitude * Math.PI) / 180)));
-  assert.deepEqual(d, [...d].sort((a, b) => a - b));
   // every corner of the area sits in some tile
   for (const c of square) assert.ok(t.some(r =>
     c.latitude >= r.low.latitude && c.latitude <= r.high.latitude && c.longitude >= r.low.longitude && c.longitude <= r.high.longitude));
 });
 
 test('grid 1 is the whole bounding box', () => {
-  assert.deepEqual(tiles(origin, area, 1), [{ low: square[0], high: square[2] }]);
+  assert.deepEqual(tiles(area, 1), [{ low: square[0], high: square[2] }]);
 });
 
 test('textSearchBody maps filters', () => {

@@ -22,8 +22,7 @@ const FIELD_MASK = [
   'places.priceLevel', 'places.currentOpeningHours', 'places.formattedAddress', 'places.photos',
 ].join(',');
 
-const TARGET = 20;
-// At most 4 Text Search calls per search (≈ 4 × $0.035 = $0.14): 2×2 tiles for one category, or one call per category.
+// Text Search calls per search = 4 tiles × categories (≈ $0.14 per category, so up to $0.56 with all 4).
 // v3: revisit cost once usage passes the 1000 free Enterprise calls/month (fewer tiles, cache results, or drop fields)
 
 // ray casting; fine for city-sized rings that don't cross the antimeridian
@@ -41,18 +40,16 @@ export const inArea = (p: Point, area: Area) =>
   area.some(s => inside(p, s.coordinates) && !s.holes.some(h => inside(p, h)));
 
 // grid×grid tiles over the area's bounding box, only those touching the area, nearest to origin first.
-// Few big tiles so the whole area gets searched, not just the blocks by the origin
-// (small tiles spent every call on empty blocks near home while the restaurants were farther out).
+// grid×grid tiles over the area's bounding box, only those touching the area.
 // ponytail: "touching" = a corner/center inside the area or an area vertex inside the tile; a thin
 // sliver crossing a tile edge-to-edge can be missed, which only loses a few edge places.
-export function tiles(origin: Point, area: Area, grid: number): Rect[] {
+export function tiles(area: Area, grid: number): Rect[] {
   const pts = area.flatMap(s => s.coordinates);
   const lats = pts.map(p => p.latitude), lngs = pts.map(p => p.longitude);
   const s = Math.min(...lats), n = Math.max(...lats), w = Math.min(...lngs), e = Math.max(...lngs);
   const dLat = (n - s) / grid, dLng = (e - w) / grid;
-  const cos = Math.cos((origin.latitude * Math.PI) / 180); // only for sorting by distance
 
-  const out: { rect: Rect; d: number }[] = [];
+  const out: Rect[] = [];
   for (let i = 0; i < grid; i++) {
     for (let j = 0; j < grid; j++) {
       const low = { latitude: s + i * dLat, longitude: w + j * dLng };
@@ -61,10 +58,10 @@ export function tiles(origin: Point, area: Area, grid: number): Rect[] {
       const samples = [c, low, high, { latitude: low.latitude, longitude: high.longitude }, { latitude: high.latitude, longitude: low.longitude }];
       const touches = samples.some(p => inArea(p, area)) || pts.some(p =>
         p.latitude >= low.latitude && p.latitude <= high.latitude && p.longitude >= low.longitude && p.longitude <= high.longitude);
-      if (touches) out.push({ rect: { low, high }, d: Math.hypot(c.latitude - origin.latitude, (c.longitude - origin.longitude) * cos) });
+      if (touches) out.push({ low, high });
     }
   }
-  return out.sort((a, b) => a.d - b.d).map(t => t.rect);
+  return out;
 }
 
 export type SearchOpts = { query?: string; categories?: Category[]; prices?: number[] };
@@ -143,20 +140,13 @@ export async function searchPlaces(origin: Point, minutes: number, modes: Mode[]
   const keep = (raws: any[]) => {
     for (const p of raws.map(toPlace)) if (p.location && inArea(p.location, area)) found.set(p.id, p);
   };
-  // Text Search takes one includedType, so each category is its own call.
-  // ponytail: each call returns Google's top 20, so a dense area can have more spots than we see; paging is the upgrade.
+  // Every quarter of the area × every category (Text Search takes one includedType per call), all at once,
+  // and every result kept: stopping early or cutting to the nearest 20 left far parts of big areas empty.
+  // ponytail: each call returns Google's top 20, so dense quarters show only part of what's there;
+  // v3 investigates a better scan (split dense tiles, paging).
   const cats = opts.categories?.length ? opts.categories : [undefined];
-  if (cats.length > 1) {
-    // one whole-area call per category, all needed anyway, so run them together
-    const bodies = tiles(origin, area, 1).flatMap(rect => cats.map(category => textSearchBody(rect, { ...opts, category })));
-    (await Promise.all(bodies.map(textSearch))).forEach(keep);
-  } else {
-    // 2×2 tiles nearest first, one at a time so we stop (and stop paying) once there are enough
-    for (const rect of tiles(origin, area, 2)) {
-      keep(await textSearch(textSearchBody(rect, { ...opts, category: cats[0] })));
-      if (found.size >= TARGET) break;
-    }
-  }
+  const bodies = tiles(area, 2).flatMap(rect => cats.map(category => textSearchBody(rect, { ...opts, category })));
+  (await Promise.all(bodies.map(textSearch))).forEach(keep);
   const places = [...found.values()];
   if (!places.length) return [];
 
@@ -165,7 +155,7 @@ export async function searchPlaces(origin: Point, minutes: number, modes: Mode[]
     ({ results } = await travelTime('time-filter', timeFilterBody(origin, places, minutes, modes)));
   } catch (err) {
     console.error(err);
-    return places.slice(0, TARGET); // Google already billed these; show them without minutes rather than fail
+    return places; // Google already billed these; show them without minutes rather than fail
   }
   for (const r of results as { search_id: Mode; locations: { id: string; properties: { travel_time: number }[] }[] }[]) {
     for (const l of r.locations) {
@@ -175,5 +165,5 @@ export async function searchPlaces(origin: Point, minutes: number, modes: Mode[]
   }
   const fastest = (p: Place) => Math.min(...Object.values(p.minutes));
   // unreachable by every mode = only "inside" because the polygon is approximate; drop it
-  return places.filter(p => Object.keys(p.minutes).length).sort((a, b) => fastest(a) - fastest(b)).slice(0, TARGET);
+  return places.filter(p => Object.keys(p.minutes).length).sort((a, b) => fastest(a) - fastest(b));
 }
