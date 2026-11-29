@@ -55,8 +55,9 @@ export default function Explore() {
   const [pin, setPin] = useState<LatLng | null>(null);
   const session = useSession();
   const [modes, setModes] = useState<Mode[]>(['car']);
-  // start from the account's default modes once signed in (Account tab sets them)
-  useEffect(() => setModes(defaultModes(session)), [session?.user.id, defaultModes(session).join()]);
+  // start from the account's default modes once signed in (Account tab sets them). Keyed on the user only,
+  // so editing defaults mid-session doesn't override modes picked here or wipe paid-for results.
+  useEffect(() => { setModes(defaultModes(session)); setSearchError(null); }, [session?.user.id]);
   const [minutes, setMinutes] = useState(15);
   const [prices, setPrices] = useState<number[]>([]);
   const [shapes, setShapes] = useState<Shape[]>([]);

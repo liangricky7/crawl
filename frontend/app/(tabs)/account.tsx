@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { Mode } from '../../src/api';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ModePicker } from '../../src/FilterBar';
@@ -10,9 +11,13 @@ export default function AccountScreen() {
   const session = useSession();
   const insets = useSafeAreaInsets();
   const [error, setError] = useState<string | null>(null);
+  // local copy so quick taps build on each other instead of on the last saved value
+  const [modes, setModes] = useState(defaultModes(session));
+  useEffect(() => setModes(defaultModes(session)), [session?.user.id]);
 
-  const save = async (modes: string[]) => {
-    const { error } = await supabase.auth.updateUser({ data: { modes } });
+  const save = async (next: Mode[]) => {
+    setModes(next);
+    const { error } = await supabase.auth.updateUser({ data: { modes: next } });
     setError(error ? "Couldn't save. Try again." : null);
   };
 
@@ -24,7 +29,7 @@ export default function AccountScreen() {
           <Text style={ui.sub}>Signed in as {session.user.email}</Text>
           <Text style={styles.h2}>Default travel modes</Text>
           <Text style={ui.sub}>Explore starts with these.</Text>
-          <ModePicker modes={defaultModes(session)} onModes={save} />
+          <ModePicker modes={modes} onModes={save} />
           {error && <Text style={ui.sub}>{error}</Text>}
         </>
       ) : (
