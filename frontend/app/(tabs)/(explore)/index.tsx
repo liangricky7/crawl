@@ -6,7 +6,8 @@ import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue 
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { Category, Mode, Place, Shape, fetchIsochrone, photoUri, searchPlaces } from '../../../src/api';
+import { Category, Mode, Place, Shape, fetchIsochrone, photo, searchPlaces } from '../../../src/api';
+import { defaultModes, useSession } from '../../../src/auth';
 import { FilterBar, MODE_META } from '../../../src/FilterBar';
 import { inside } from '../../../src/geo';
 import { fastest, metaPrefix, openLabel } from '../../../src/format';
@@ -52,7 +53,10 @@ export default function Explore() {
   const sheet = useRef<BottomSheet>(null);
   const [me, setMe] = useState<LatLng | null>(null);
   const [pin, setPin] = useState<LatLng | null>(null);
+  const session = useSession();
   const [modes, setModes] = useState<Mode[]>(['car']);
+  // start from the account's default modes once signed in (Account tab sets them)
+  useEffect(() => setModes(defaultModes(session)), [session?.user.id, defaultModes(session).join()]);
   const [minutes, setMinutes] = useState(15);
   const [prices, setPrices] = useState<number[]>([]);
   const [shapes, setShapes] = useState<Shape[]>([]);
@@ -123,6 +127,7 @@ export default function Explore() {
   useEffect(() => { searchRun.current++; setPlaces(null); setSearchError(null); }, [origin?.latitude, origin?.longitude, minutes, modes.join(), prices.join()]);
 
   const search = async () => {
+    if (!session) return setSearchError('Not signed in. Check the dev account in .env.'); // search is billed, so it needs an account
     if (!origin || searching) return;
     setSearching(true);
     setSearchError(null);
@@ -306,7 +311,7 @@ function Row({ p, n, onPress }: { p: Place; n: number; onPress: () => void }) {
     <Pressable onPress={onPress} style={styles.row} accessibilityRole="button">
       <View>
         {p.photos[0]
-          ? <Image source={{ uri: photoUri(p.photos[0].name, 200) }} style={styles.thumb} />
+          ? <Image source={photo(p.photos[0].name, 200)} style={styles.thumb} />
           : <View style={styles.thumb} />}
         <View style={[styles.pin, styles.rowNum]}><Text style={styles.pinText}>{n}</Text></View>
       </View>

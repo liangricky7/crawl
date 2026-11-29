@@ -37,11 +37,6 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
   const [open, setOpen] = useState<Panel | null>(null);
   const toggle = (p: Panel) => setOpen(open === p ? null : p);
 
-  const toggleMode = (m: Mode) => {
-    const next = modes.includes(m) ? modes.filter(x => x !== m) : [...modes, m];
-    if (next.length) onModes(next); // at least one mode stays selected
-  };
-
   return (
     <View style={styles.wrap} pointerEvents="box-none">
       {open === 'modes' && (
@@ -56,19 +51,7 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
               ? <Pressable onPress={onUseMyLocation} hitSlop={8}><Text style={styles.bold}>Use mine</Text></Pressable>
               : <Text style={styles.small}>Long-press map{'\n'}to change</Text>}
           </View>
-          <View style={styles.grid}>
-            {MODES.map(m => {
-              const on = modes.includes(m);
-              return (
-                <Pressable key={m} onPress={() => toggleMode(m)} style={[styles.modeBtn, on && styles.modeBtnOn]}
-                  accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-                  <Icon name={MODE_META[m].icon} size={24} color={colors.ink} />
-                  <Text style={[styles.bold, { flex: 1 }]}>{MODE_META[m].label}</Text>
-                  <Check on={on} />
-                </Pressable>
-              );
-            })}
-          </View>
+          <ModePicker modes={modes} onModes={onModes} />
         </Card>
       )}
 
@@ -145,6 +128,29 @@ function PriceRow({ sign, label, sub, on, onPress }: { sign: string; label: stri
       </View>
       <Check on={on} />
     </Pressable>
+  );
+}
+
+// also the Account tab's default-modes setting
+export function ModePicker({ modes, onModes }: { modes: Mode[]; onModes: (m: Mode[]) => void }) {
+  const toggle = (m: Mode) => {
+    const next = modes.includes(m) ? modes.filter(x => x !== m) : [...modes, m];
+    if (next.length) onModes(next); // at least one mode stays selected
+  };
+  return (
+    <View style={styles.grid}>
+      {MODES.map(m => {
+        const on = modes.includes(m);
+        return (
+          <Pressable key={m} onPress={() => toggle(m)} style={[styles.modeBtn, on && styles.modeBtnOn]}
+            accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+            <Icon name={MODE_META[m].icon} size={24} color={colors.ink} />
+            <Text style={[styles.bold, { flex: 1 }]}>{MODE_META[m].label}</Text>
+            <Check on={on} />
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
