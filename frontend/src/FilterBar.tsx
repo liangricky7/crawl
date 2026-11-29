@@ -4,7 +4,7 @@ import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import type { Mode } from './api';
 import { colors, shadow } from './theme';
 
-const MODE_META: Record<Mode, { label: string; icon: keyof typeof Icon.glyphMap }> = {
+export const MODE_META: Record<Mode, { label: string; icon: keyof typeof Icon.glyphMap }> = {
   walk: { label: 'Walk', icon: 'walk' },
   bike: { label: 'Bike', icon: 'bike' },
   bus: { label: 'Bus', icon: 'bus' },
@@ -12,6 +12,13 @@ const MODE_META: Record<Mode, { label: string; icon: keyof typeof Icon.glyphMap 
 };
 const MODES = Object.keys(MODE_META) as Mode[];
 const PRESETS = [5, 10, 15, 20, 30];
+// approximate: Google priceLevel, not real per-person prices
+const PRICES = [
+  { level: 1, sign: '$', label: 'Cheap', sub: 'Under $10' },
+  { level: 2, sign: '$$', label: 'Middle', sub: '$10 to $25' },
+  { level: 3, sign: '$$$', label: 'Expensive', sub: 'Over $25' },
+];
+type Panel = 'modes' | 'time' | 'price';
 
 type Props = {
   loading: boolean;
@@ -19,13 +26,16 @@ type Props = {
   onModes: (m: Mode[]) => void;
   minutes: number;
   onMinutes: (n: number) => void;
+  prices: number[];
+  onPrices: (p: number[]) => void;
   originIsPin: boolean;
-  onUseMyLocation: () => void;
+  onUseMyLocation?: () => void; // unset when there's no device location to go back to
+  onRecenter: () => void;
 };
 
-export function FilterBar({ loading, modes, onModes, minutes, onMinutes, originIsPin, onUseMyLocation }: Props) {
-  const [open, setOpen] = useState<'modes' | 'time' | null>(null);
-  const toggle = (p: 'modes' | 'time') => setOpen(open === p ? null : p);
+export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices, onPrices, originIsPin, onUseMyLocation, onRecenter }: Props) {
+  const [open, setOpen] = useState<Panel | null>(null);
+  const toggle = (p: Panel) => setOpen(open === p ? null : p);
 
   const toggleMode = (m: Mode) => {
     const next = modes.includes(m) ? modes.filter(x => x !== m) : [...modes, m];
@@ -42,7 +52,7 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, originI
               <Text style={styles.small}>Starting from</Text>
               <Text style={styles.bold}>{originIsPin ? 'Dropped pin' : 'Current location'}</Text>
             </View>
-            {originIsPin
+            {originIsPin && onUseMyLocation
               ? <Pressable onPress={onUseMyLocation} hitSlop={8}><Text style={styles.bold}>Use mine</Text></Pressable>
               : <Text style={styles.small}>Long-press map{'\n'}to change</Text>}
           </View>
@@ -81,19 +91,37 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, originI
         </Card>
       )}
 
+      {open === 'price' && (
+        <Card title="Price" subtitle="Per person, approximate. Pick as many as you like" onDone={() => setOpen(null)}>
+          <PriceRow sign="Any" label="Any price" sub="No price filter" on={!prices.length} onPress={() => onPrices([])} />
+          {PRICES.map(p => (
+            <PriceRow key={p.level} sign={p.sign} label={p.label} sub={p.sub} on={prices.includes(p.level)}
+              onPress={() => onPrices(prices.includes(p.level) ? prices.filter(x => x !== p.level) : [...prices, p.level].sort())} />
+          ))}
+        </Card>
+      )}
+
       <View style={styles.row}>
         <Pill active={open === 'modes'} onPress={() => toggle('modes')} label="Travel modes">
-          {modes.map(m => <Icon key={m} name={MODE_META[m].icon} size={22} color={open === 'modes' ? colors.cream : colors.ink} />)}
+          {/* 3+ icons push the recenter button off narrow screens */}
+          {modes.length > 2
+            ? <Text style={[styles.bold, open === 'modes' && { color: colors.cream }]}>{modes.length} modes</Text>
+            : modes.map(m => <Icon key={m} name={MODE_META[m].icon} size={22} color={open === 'modes' ? colors.cream : colors.ink} />)}
         </Pill>
         <Pill active={open === 'time'} onPress={() => toggle('time')} label="Travel time">
           <Icon name="clock-outline" size={22} color={open === 'time' ? colors.cream : colors.ink} />
           <Text style={[styles.bold, open === 'time' && { color: colors.cream }]}>{minutes} min</Text>
         </Pill>
-        {loading && (
-          <View style={styles.spinner} accessibilityLabel="Updating travel area">
-            <ActivityIndicator size="small" color={colors.green} />
-          </View>
-        )}
+        <Pill active={open === 'price'} onPress={() => toggle('price')} label="Price">
+          <Text style={[styles.bold, open === 'price' && { color: colors.cream }]}>
+            {prices.length ? prices.map(l => '$'.repeat(l)).join(' ') : '$'}
+          </Text>
+        </Pill>
+        {/* bottom-right: thumb reach, and clear of the status bar / error banner up top */}
+        <Pressable onPress={onRecenter} style={[styles.square, { marginLeft: 'auto' }]}
+          accessibilityRole="button" accessibilityLabel={loading ? 'Updating travel area' : 'Recenter on travel area'}>
+          {loading ? <ActivityIndicator size="small" color={colors.green} /> : <Icon name="crosshairs-gps" size={22} color={colors.ink} />}
+        </Pressable>
       </View>
     </View>
   );
@@ -104,6 +132,22 @@ function Pill({ active, onPress, label, children }: { active: boolean; onPress: 
     <Pressable onPress={onPress} style={[styles.pill, active && styles.pillOn]} accessibilityLabel={label} accessibilityRole="button">
       {children}
       <Icon name={active ? 'chevron-down' : 'chevron-up'} size={20} color={active ? colors.cream : colors.ink} />
+    </Pressable>
+  );
+}
+
+function PriceRow({ sign, label, sub, on, onPress }: { sign: string; label: string; sub: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={[styles.priceRow, on && styles.modeBtnOn]}
+      accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+      <Text style={[styles.bold, { width: 48 }]}>{sign}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.bold}>{label}</Text>
+        <Text style={styles.small}>{sub}</Text>
+      </View>
+      <View style={[styles.check, on && styles.checkOn]}>
+        {on && <Icon name="check" size={16} color={colors.cream} />}
+      </View>
     </Pressable>
   );
 }
@@ -132,14 +176,14 @@ function StepBtn({ icon, onPress, label }: { icon: 'minus' | 'plus'; onPress: ()
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: 16, right: 16, bottom: 40, gap: 12 },
+  wrap: { gap: 12 },
   row: { flexDirection: 'row', gap: 10 },
   pill: {
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 48,
     borderRadius: 14, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.hairline, ...shadow,
   },
   pillOn: { backgroundColor: colors.green, borderColor: colors.green },
-  spinner: {
+  square: {
     width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.hairline, ...shadow,
   },
@@ -152,6 +196,10 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   modeBtn: {
     flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14,
+    borderRadius: 14, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
+  },
+  priceRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10,
     borderRadius: 14, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
   },
   modeBtnOn: { borderColor: colors.green, borderWidth: 2 },
