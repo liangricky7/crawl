@@ -128,7 +128,7 @@ export default function Explore() {
     setSearchError(null);
     const run = searchRun.current;
     try {
-      const next = await searchPlaces(origin, minutes, modes, { query, categories, prices });
+      const next = await searchPlaces(origin, minutes, modes, loading ? null : shapes, { query, categories, prices });
       if (run !== searchRun.current) return;
       setPlaces(next);
       setSort('closest');

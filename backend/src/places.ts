@@ -39,7 +39,6 @@ function inside(p: Point, ring: Point[]): boolean {
 export const inArea = (p: Point, area: Area) =>
   area.some(s => inside(p, s.coordinates) && !s.holes.some(h => inside(p, h)));
 
-// grid×grid tiles over the area's bounding box, only those touching the area, nearest to origin first.
 // grid×grid tiles over the area's bounding box, only those touching the area.
 // ponytail: "touching" = a corner/center inside the area or an area vertex inside the tile; a thin
 // sliver crossing a tile edge-to-edge can be missed, which only loses a few edge places.
@@ -116,7 +115,8 @@ export type Place = ReturnType<typeof toPlace>;
 
 // Exact minutes per selected mode. Limit is 2× the search time so places right on the polygon edge
 // (where the time-map shape is approximate) still get a number instead of vanishing.
-export function timeFilterBody(origin: Point, places: Place[], minutes: number, modes: Mode[], now = new Date()) {
+type Located = Pick<Place, 'id' | 'location' | 'minutes'>;
+export function timeFilterBody(origin: Point, places: Located[], minutes: number, modes: Mode[], now = new Date()) {
   return {
     locations: [
       { id: 'origin', coords: { lat: origin.latitude, lng: origin.longitude } },
@@ -147,9 +147,12 @@ export async function searchPlaces(origin: Point, minutes: number, modes: Mode[]
   const cats = opts.categories?.length ? opts.categories : [undefined];
   const bodies = tiles(area, 2).flatMap(rect => cats.map(category => textSearchBody(rect, { ...opts, category })));
   (await Promise.all(bodies.map(textSearch))).forEach(keep);
-  const places = [...found.values()];
-  if (!places.length) return [];
+  return withMinutes(origin, [...found.values()], minutes, modes);
+}
 
+// Fills in exact minutes per mode, fastest first. Also serves the app's session cache (/places/times).
+export async function withMinutes<T extends Located>(origin: Point, places: T[], minutes: number, modes: Mode[]): Promise<T[]> {
+  if (!places.length) return [];
   let results;
   try {
     ({ results } = await travelTime('time-filter', timeFilterBody(origin, places, minutes, modes)));
@@ -157,13 +160,14 @@ export async function searchPlaces(origin: Point, minutes: number, modes: Mode[]
     console.error(err);
     return places; // Google already billed these; show them without minutes rather than fail
   }
+  const found = new Map(places.map(p => [p.id, p]));
   for (const r of results as { search_id: Mode; locations: { id: string; properties: { travel_time: number }[] }[] }[]) {
     for (const l of r.locations) {
       const p = found.get(l.id);
       if (p) p.minutes[r.search_id] = Math.round(l.properties[0].travel_time / 60);
     }
   }
-  const fastest = (p: Place) => Math.min(...Object.values(p.minutes));
+  const fastest = (p: T) => Math.min(...Object.values(p.minutes));
   // unreachable by every mode = only "inside" because the polygon is approximate; drop it
   return places.filter(p => Object.keys(p.minutes).length).sort((a, b) => fastest(a) - fastest(b));
 }
