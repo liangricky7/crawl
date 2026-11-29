@@ -3,7 +3,7 @@ import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindo
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import { Mode, photoUri, placeCache } from '../../../../src/api';
+import { Mode, photo, placeCache } from '../../../../src/api';
 import { MODE_META } from '../../../../src/FilterBar';
 import { fastest, metaPrefix, openLabel } from '../../../../src/format';
 import { colors, shadow, ui } from '../../../../src/theme';
@@ -50,7 +50,7 @@ export default function PlaceScreen() {
             {/* only up to the next photo: each one is a billed Photo call */}
             {p.photos.slice(0, page + 2).map(ph => (
               <View key={ph.name}>
-                <Image source={{ uri: photoUri(ph.name, 800) }} style={{ width, height: 300 }} />
+                <Image source={photo(ph.name, 800)} style={{ width, height: 300 }} />
                 {ph.author && <Text style={styles.credit}>Photo: {ph.author}</Text>}
               </View>
             ))}

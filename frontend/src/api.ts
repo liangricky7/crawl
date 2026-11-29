@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import type { LatLng } from 'react-native-maps';
 import { Area, covers, inArea } from './geo';
+import { token } from './auth';
 
 export type Mode = 'walk' | 'bike' | 'bus' | 'car';
 export type Shape = Area[number];
@@ -25,7 +26,11 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL ?? `http://${devHost}:3000`;
 // Results from the last search, so the place page can open without a billed Details call.
 export const placeCache = new Map<string, Place>();
 
-export const photoUri = (name: string, w: number) => `${API_URL}/places/photo?name=${encodeURIComponent(name)}&w=${w}`;
+const auth = () => (token ? { Authorization: `Bearer ${token}` } : undefined);
+
+// an <Image> source; photos need sign-in like search
+export const photo = (name: string, w: number) =>
+  ({ uri: `${API_URL}/places/photo?name=${encodeURIComponent(name)}&w=${w}`, headers: auth() });
 
 async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   // own controller so a stalled request fails (shows an error) instead of spinning forever;
@@ -36,7 +41,7 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
   try {
     const res = await fetch(`${API_URL}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...auth() },
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
