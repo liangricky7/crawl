@@ -6,7 +6,7 @@ import type { Mode } from './api';
 
 // the anon key is public by design; row-level security in Supabase decides what each user can touch
 export const supabase = createClient(process.env.EXPO_PUBLIC_SUPABASE_URL!, process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!, {
-  auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  auth: { storage: AsyncStorage, detectSessionInUrl: false },
 });
 
 // refresh the token only while the app is in front (Supabase's React Native advice)

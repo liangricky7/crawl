@@ -17,25 +17,32 @@ const app = Fastify({ logger: true });
 // ponytail: in-memory, so limits reset on restart and don't share across servers; add a Redis store when there's more than one
 app.register(rateLimit, { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: req => req.user ?? req.ip });
 
-// who's calling, from the Supabase access token. Asks Supabase and remembers the answer 5 minutes,
-// so a page of photo thumbnails costs one lookup (a signed-out token keeps working up to 5 minutes).
-// ponytail: verify the JWT locally against Supabase's JWKS if this lookup ever shows up in latency
-const users = new Map<string, { id: string; until: number }>();
-async function userOf(auth = ''): Promise<string | null> {
+// who's calling, from the Supabase access token. Asks Supabase and remembers the answer 5 minutes;
+// the pending lookup is shared, so a page of photo thumbnails costs one (a signed-out token keeps working up to 5 minutes).
+// Down, slow (3s) or garbled Supabase = signed out. ponytail: verify the JWT locally against Supabase's JWKS if this shows up in latency
+const lookup = (auth: string): Promise<string | null> =>
+  fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/auth/v1/user`, {
+    headers: { Authorization: auth, apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY! }, signal: AbortSignal.timeout(3000),
+  }).then(r => (r.ok ? r.json() : null)).then(u => u?.id ?? null).catch(() => null);
+const users = new Map<string, { id: Promise<string | null>; until: number }>();
+// unknown tokens each cost a Supabase call before the rate limiter runs, so cap them per IP per minute
+const misses = new Map<string, number>();
+setInterval(() => misses.clear(), 60_000).unref();
+async function userOf(auth = '', ip: string): Promise<string | null> {
   if (!auth.startsWith('Bearer ')) return null;
   const hit = users.get(auth);
   if (hit && hit.until > Date.now()) return hit.id;
-  const res = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/auth/v1/user`, {
-    headers: { Authorization: auth, apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY! },
-  }).catch(() => null);
-  if (!res?.ok) return null;
-  const { id } = await res.json();
+  const n = (misses.get(ip) ?? 0) + 1;
+  misses.set(ip, n);
+  if (n > 30) return null;
   if (users.size > 10000) users.clear(); // ponytail: crude bound; tokens expire hourly anyway
+  const id = lookup(auth);
   users.set(auth, { id, until: Date.now() + 5 * 60_000 });
+  if (!(await id)) users.delete(auth); // don't remember failures; a retry may succeed
   return id;
 }
 app.decorateRequest('user', null);
-app.addHook('onRequest', async req => { req.user = await userOf(req.headers.authorization); });
+app.addHook('onRequest', async req => { req.user = await userOf(req.headers.authorization, req.ip); });
 // billed routes (Google) need an account for now
 const signedIn = async (req: FastifyRequest, reply: FastifyReply) => {
   if (!req.user) return reply.code(401).send({ error: 'sign_in_required' });
