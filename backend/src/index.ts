@@ -1,18 +1,45 @@
-import Fastify from 'fastify';
+import Fastify, { FastifyReply, FastifyRequest } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { MODES, Mode, fetchIsochrone } from './isochrone';
 import { CATEGORIES, SearchOpts, photoUrl, searchPlaces, withMinutes } from './places';
 
-for (const k of ['TRAVELTIME_APP_ID', 'TRAVELTIME_API_KEY', 'GOOGLE_PLACES_API_KEY']) {
+for (const k of ['TRAVELTIME_APP_ID', 'TRAVELTIME_API_KEY', 'GOOGLE_PLACES_API_KEY', 'EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY']) {
   if (!process.env[k]) {
     console.error(`Missing ${k}. Put it in the repo-root .env.`);
     process.exit(1);
   }
 }
 
+declare module 'fastify' { interface FastifyRequest { user: string | null } }
+
 const app = Fastify({ logger: true });
-// ponytail: per-IP, in-memory; move to per-user (auth) + shared store once accounts land in P2
-app.register(rateLimit, { max: 30, timeWindow: '1 minute' });
+// counted per signed-in user, per IP otherwise; runs at preHandler so the user is known by then.
+// ponytail: in-memory, so limits reset on restart and don't share across servers; add a Redis store when there's more than one
+app.register(rateLimit, { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: req => req.user ?? req.ip });
+
+// who's calling, from the Supabase access token. Asks Supabase and remembers the answer 5 minutes,
+// so a page of photo thumbnails costs one lookup (a signed-out token keeps working up to 5 minutes).
+// ponytail: verify the JWT locally against Supabase's JWKS if this lookup ever shows up in latency
+const users = new Map<string, { id: string; until: number }>();
+async function userOf(auth = ''): Promise<string | null> {
+  if (!auth.startsWith('Bearer ')) return null;
+  const hit = users.get(auth);
+  if (hit && hit.until > Date.now()) return hit.id;
+  const res = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/auth/v1/user`, {
+    headers: { Authorization: auth, apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY! },
+  }).catch(() => null);
+  if (!res?.ok) return null;
+  const { id } = await res.json();
+  if (users.size > 10000) users.clear(); // ponytail: crude bound; tokens expire hourly anyway
+  users.set(auth, { id, until: Date.now() + 5 * 60_000 });
+  return id;
+}
+app.decorateRequest('user', null);
+app.addHook('onRequest', async req => { req.user = await userOf(req.headers.authorization); });
+// billed routes (Google) need an account for now
+const signedIn = async (req: FastifyRequest, reply: FastifyReply) => {
+  if (!req.user) return reply.code(401).send({ error: 'sign_in_required' });
+};
 
 type Trip = { lat: number; lng: number; minutes: number; modes: Mode[] };
 const trip = {
@@ -40,6 +67,7 @@ app.register(async api => {
   // places inside that area; recomputes the area server-side so a client can't send a huge fake polygon.
   // Billed (Google), so it gets its own tight limit (a route's config replaces the global limit).
   api.post<{ Body: Trip & SearchOpts }>('/places/search', {
+    onRequest: signedIn,
     config: { rateLimit: { max: 30, timeWindow: '1 hour' } },
     schema: {
       body: {
@@ -60,6 +88,7 @@ app.register(async api => {
   // travel minutes for places the app already has from an earlier search this session (TravelTime only, no Google)
   type Loc = { id: string; lat: number; lng: number };
   api.post<{ Body: Trip & { places: Loc[] } }>('/places/times', {
+    onRequest: signedIn,
     config: { rateLimit: { max: 60, timeWindow: '1 hour' } },
     schema: {
       body: {
@@ -84,6 +113,7 @@ app.register(async api => {
   // 302 to Google's keyless photo URL; each hit is a billed Photo call, hence the limit (~20 thumbnails per search).
   // Cached an hour so re-showing a row doesn't pay again; Google's photo links outlive that.
   api.get<{ Querystring: { name: string; w: number } }>('/places/photo', {
+    onRequest: signedIn,
     config: { rateLimit: { max: 600, timeWindow: '1 hour' } },
     schema: {
       querystring: {
