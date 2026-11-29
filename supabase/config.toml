@@ -1,0 +1,7 @@
+# Supabase CLI (brew install supabase/tap/supabase). Every schema change is a file in migrations/:
+#   supabase migration new <name>   write the SQL in the new file
+#   supabase login                  once per machine
+#   supabase link --project-ref <ref from the project URL>   once per checkout (asks for the database password)
+#   supabase db push                applies migrations the project hasn't run yet
+# Everything else uses the CLI's defaults.
+project_id = "crawl"
