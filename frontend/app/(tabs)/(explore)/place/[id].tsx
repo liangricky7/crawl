@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { router, useLocalSearchParams, useSegments } from 'expo-router';
 import { BackButton } from '../../../../src/BackButton';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { Mode, fetchPlace, photo, placeCache } from '../../../../src/api';
@@ -24,6 +24,7 @@ export default function PlaceScreen() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [going, setGoing] = useState<'busy' | 'failed' | null>(null);
+  const inExplore = useSegments().includes('(explore)'); // this page is also mounted in the Lists and Outings stacks
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
   const [hoursOpen, setHoursOpen] = useState(false);
@@ -36,7 +37,7 @@ export default function PlaceScreen() {
       {failed === 404 ? <Text style={ui.sub}>Google no longer lists this place.</Text>
         : failed !== null && <Text style={ui.sub}>Couldn't load this place. Try again later.</Text>}
       {failed === 404 && (list || outing) && (
-        <Pressable onPress={() => (list ? removePlace(list, id) : removeStop(outing!, id)).then(() => router.back(), () => {})} hitSlop={8}>
+        <Pressable onPress={() => (list ? removePlace(list, id) : removeStop(outing!, id)).then(() => router.back(), () => Alert.alert("Couldn't remove it. Try again."))} hitSlop={8}>
           <Text style={ui.bold}>Remove from this {list ? 'list' : 'outing'}</Text>
         </Pressable>
       )}
@@ -56,7 +57,8 @@ export default function PlaceScreen() {
     goHereNext(id).then(() => {
       setGoing(null);
       setNextOrigin(p.location);
-      router.navigate('/');
+      // In Explore's stack the map is right under this page. From another tab, switch to Explore.
+      if (inExplore) router.back(); else router.navigate('/');
     }, () => setGoing('failed'));
   };
 

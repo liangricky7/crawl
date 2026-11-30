@@ -20,17 +20,18 @@ export async function startOuting(): Promise<string> {
   return (await supabase.from('outings').select('id').is('ended_at', null).single().throwOnError()).data.id;
 }
 
-// "Go Here Next": adds the place to the live outing, starting one if there isn't
+// "Go Here Next": adds the place to the live outing, starting one if there isn't.
+// A place already in it moves to the end (went back there), so it's where the next search starts.
 export async function goHereNext(placeId: string) {
   const live = (await supabase.from('outings').select('id').is('ended_at', null).maybeSingle().throwOnError()).data;
   const outing_id = live?.id ?? await startOuting();
-  await supabase.from('outing_stops').upsert({ outing_id, place_id: placeId }, { ignoreDuplicates: true }).throwOnError();
+  await supabase.from('outing_stops').upsert({ outing_id, place_id: placeId, added_at: new Date().toISOString() }).throwOnError();
 }
 
 export const stopsOf = async (outingId: string) =>
   (await supabase.from('outing_stops').select('place_id').eq('outing_id', outingId).order('added_at').throwOnError()).data.map(r => r.place_id);
 export const endOuting = async (id: string) =>
-  void (await supabase.from('outings').update({ ended_at: new Date().toISOString() }).eq('id', id).throwOnError());
+  void (await supabase.from('outings').update({ ended_at: new Date().toISOString() }).eq('id', id).is('ended_at', null).throwOnError());
 export const renameOuting = async (id: string, name: string) =>
   void (await supabase.from('outings').update({ name: name.trim() }).eq('id', id).throwOnError());
 export const deleteOuting = async (id: string) => void (await supabase.from('outings').delete().eq('id', id).throwOnError());

@@ -39,6 +39,7 @@ export default function OutingsScreen() {
     try {
       if (last) setNextOrigin((placeCache.get(last) ?? await fetchPlace(last)).location);
     } catch {} // Explore just keeps its own start point
+    // ponytail: if Explore was left on a place page, this stacks a second map on it; pop Explore to top on blur if that bites
     router.navigate('/');
   };
 

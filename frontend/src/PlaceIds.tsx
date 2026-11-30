@@ -22,7 +22,7 @@ export function PlaceIds({ load, remove, place, from, empty }: {
 
   // on focus too, so a place opened from here shows in full on the way back
   useFocusEffect(useCallback(() => {
-    load(id).then(setIds, () => setError("Couldn't load this. Try again."));
+    load(id).then(x => { setIds(x); setError(null); }, () => setError("Couldn't load this. Try again."));
   }, [id]));
 
   const open = (placeId: string) => router.push({ pathname: place, params: { id: placeId, [from]: id } } as Href);
