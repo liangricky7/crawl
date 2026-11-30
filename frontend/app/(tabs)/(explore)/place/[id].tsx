@@ -5,6 +5,7 @@ import { BackButton } from '../../../../src/BackButton';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { Mode, fetchPlace, photo, placeCache } from '../../../../src/api';
 import { removePlace } from '../../../../src/lists';
+import { goHereNext, removeStop, setNextOrigin } from '../../../../src/outings';
 import { MODE_META } from '../../../../src/FilterBar';
 import { fastest, metaPrefix, openLabel } from '../../../../src/format';
 import { SaveSheet } from '../../../../src/SaveSheet';
@@ -14,13 +15,15 @@ import { colors, ui } from '../../../../src/theme';
 const DIRFLG: Partial<Record<Mode, string>> = { car: 'd', walk: 'w', bus: 'r' };
 
 export default function PlaceScreen() {
-  const { id, list } = useLocalSearchParams<{ id: string; list?: string }>(); // list: opened from that list
+  // list / outing: opened from that list or outing's places
+  const { id, list, outing } = useLocalSearchParams<{ id: string; list?: string; outing?: string }>();
   // from this session's searches, or (a saved place opened from My Lists) one billed Details call
   const [p, setP] = useState(() => placeCache.get(id));
   const [failed, setFailed] = useState<number | null>(null); // HTTP status, 0 = no answer
   useEffect(() => { if (!p) fetchPlace(id).then(setP, e => setFailed(e.status ?? 0)); }, [id]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [going, setGoing] = useState<'busy' | 'failed' | null>(null);
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
   const [hoursOpen, setHoursOpen] = useState(false);
@@ -32,9 +35,9 @@ export default function PlaceScreen() {
       {failed === null && <ActivityIndicator color={colors.green} />}
       {failed === 404 ? <Text style={ui.sub}>Google no longer lists this place.</Text>
         : failed !== null && <Text style={ui.sub}>Couldn't load this place. Try again later.</Text>}
-      {failed === 404 && list && (
-        <Pressable onPress={() => removePlace(list, id).then(() => router.back(), () => {})} hitSlop={8}>
-          <Text style={ui.bold}>Remove from this list</Text>
+      {failed === 404 && (list || outing) && (
+        <Pressable onPress={() => (list ? removePlace(list, id) : removeStop(outing!, id)).then(() => router.back(), () => {})} hitSlop={8}>
+          <Text style={ui.bold}>Remove from this {list ? 'list' : 'outing'}</Text>
         </Pressable>
       )}
     </View>
@@ -45,6 +48,16 @@ export default function PlaceScreen() {
     const flg = f && DIRFLG[f[0]];
     const { latitude, longitude } = p.location;
     Linking.openURL(`https://maps.apple.com/?daddr=${latitude},${longitude}&q=${encodeURIComponent(p.name)}${flg ? `&dirflg=${flg}` : ''}`);
+  };
+
+  // adds this place to the live outing (starting one if needed) and sends Explore off to search from here
+  const next = () => {
+    setGoing('busy');
+    goHereNext(id).then(() => {
+      setGoing(null);
+      setNextOrigin(p.location);
+      router.navigate('/');
+    }, () => setGoing('failed'));
   };
 
   return (
@@ -91,6 +104,14 @@ export default function PlaceScreen() {
               <Icon name={saved ? 'bookmark' : 'bookmark-outline'} size={26} color={colors.green} />
             </Pressable>
           </View>
+          <Pressable onPress={next} disabled={going === 'busy'} style={ui.ghost} accessibilityRole="button"
+            accessibilityHint="Adds it to your outing and searches from here next">
+            {going === 'busy' ? <ActivityIndicator color={colors.green} /> : <>
+              <Icon name="map-marker-plus-outline" size={22} color={colors.green} />
+              <Text style={ui.ghostText}>Go Here Next</Text>
+            </>}
+          </Pressable>
+          {going === 'failed' && <Text style={ui.sub}>Couldn't add it to your outing. Try again.</Text>}
 
           <View style={styles.card}>
             <Pressable onPress={() => setHoursOpen(!hoursOpen)} style={styles.cardRow}

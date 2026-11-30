@@ -27,6 +27,11 @@ export const ui = StyleSheet.create({
   bold: { fontSize: 16, fontWeight: '600', color: colors.ink },
   cta: { height: 56, borderRadius: 16, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
   ctaText: { color: colors.cream, fontSize: 19, fontWeight: '700' },
+  ghost: { // secondary button next to or under a cta
+    height: 56, borderRadius: 16, borderWidth: 2, borderColor: colors.green, paddingHorizontal: 16,
+    flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
+  },
+  ghostText: { color: colors.green, fontSize: 17, fontWeight: '700' },
   google: { fontSize: 12, color: colors.muted, textAlign: 'center' }, // Google attribution, required where Places data shows
   on: { backgroundColor: colors.green, borderColor: colors.green }, // selected pill / chip / checkbox
 });

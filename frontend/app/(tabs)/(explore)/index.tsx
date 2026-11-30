@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { LatLng, Marker, Polygon } from 'react-native-maps';
 import BottomSheet, { BottomSheetFlatList, BottomSheetTextInput, BottomSheetView } from '@gorhom/bottom-sheet';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Category, Mode, Place, Shape, fetchIsochrone, searchPlaces } from '../../../src/api';
 import { defaultModes, useSession } from '../../../src/auth';
 import { FilterBar, MODE_META } from '../../../src/FilterBar';
 import { inside } from '../../../src/geo';
+import { takeNextOrigin } from '../../../src/outings';
 import { fastest } from '../../../src/format';
 import { PlaceRow } from '../../../src/PlaceRow';
 import { colors, shadow, ui } from '../../../src/theme';
@@ -82,6 +83,8 @@ export default function Explore() {
   const contentStyle = useAnimatedStyle(() => ({ opacity: interpolate(sheetIdx.value, [0, 0.1], [0, 1], Extrapolation.CLAMP) }));
 
   const origin = pin ?? me;
+  // Go Here Next / Find Next Spot (outings) hand over where the next search starts
+  useFocusEffect(useCallback(() => { const o = takeNextOrigin(); if (o) setPin(o); }, []));
   const list = useMemo(() => (places ? sorted(places, sort) : []), [places, sort]);
 
   useEffect(() => {
