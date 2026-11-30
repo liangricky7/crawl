@@ -154,7 +154,7 @@ export function ModePicker({ modes, onModes }: { modes: Mode[]; onModes: (m: Mod
   );
 }
 
-function Check({ on }: { on: boolean }) {
+export function Check({ on }: { on: boolean }) {
   return <View style={[styles.check, on && ui.on]}>{on && <Icon name="check" size={16} color={colors.cream} />}</View>;
 }
 

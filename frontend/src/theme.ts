@@ -23,6 +23,8 @@ export const shadow = {
 export const ui = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.cream },
   sub: { fontSize: 15, color: colors.muted },
+  h1: { fontSize: 34, fontWeight: '700', color: colors.ink },
+  bold: { fontSize: 16, fontWeight: '600', color: colors.ink },
   cta: { height: 56, borderRadius: 16, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
   ctaText: { color: colors.cream, fontSize: 19, fontWeight: '700' },
   google: { fontSize: 12, color: colors.muted, textAlign: 'center' }, // Google attribution, required where Places data shows

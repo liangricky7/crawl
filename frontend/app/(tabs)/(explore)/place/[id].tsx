@@ -1,36 +1,42 @@
-import { useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BackButton } from '../../../../src/BackButton';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import { Mode, photo, placeCache } from '../../../../src/api';
+import { Mode, fetchPlace, photo, placeCache } from '../../../../src/api';
+import { removePlace } from '../../../../src/lists';
 import { MODE_META } from '../../../../src/FilterBar';
 import { fastest, metaPrefix, openLabel } from '../../../../src/format';
-import { colors, shadow, ui } from '../../../../src/theme';
+import { SaveSheet } from '../../../../src/SaveSheet';
+import { colors, ui } from '../../../../src/theme';
 
 // Apple Maps dirflg: d = drive, w = walk, r = transit (no bike flag; Maps picks)
 const DIRFLG: Partial<Record<Mode, string>> = { car: 'd', walk: 'w', bus: 'r' };
 
 export default function PlaceScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const p = placeCache.get(id);
+  const { id, list } = useLocalSearchParams<{ id: string; list?: string }>(); // list: opened from that list
+  // from this session's searches, or (a saved place opened from My Lists) one billed Details call
+  const [p, setP] = useState(() => placeCache.get(id));
+  const [failed, setFailed] = useState<number | null>(null); // HTTP status, 0 = no answer
+  useEffect(() => { if (!p) fetchPlace(id).then(setP, e => setFailed(e.status ?? 0)); }, [id]);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
   const [page, setPage] = useState(0);
   const [hoursOpen, setHoursOpen] = useState(false);
 
-  const back = (
-    <Pressable onPress={() => router.back()} style={[styles.round, { top: insets.top + 8 }]}
-      accessibilityRole="button" accessibilityLabel="Back">
-      <Icon name="chevron-left" size={28} color={colors.ink} />
-    </Pressable>
-  );
 
-  // the cache only holds the last search; a cold open (e.g. app reload) has nothing to show
   if (!p) return (
     <View style={[ui.root, styles.center]}>
-      {back}
-      <Text style={ui.sub}>This place isn't loaded anymore. Search again.</Text>
+      <BackButton />
+      {failed === null && <ActivityIndicator color={colors.green} />}
+      {failed === 404 ? <Text style={ui.sub}>Google no longer lists this place.</Text>
+        : failed !== null && <Text style={ui.sub}>Couldn't load this place. Try again later.</Text>}
+      {failed === 404 && list && (
+        <Pressable onPress={() => removePlace(list, id).then(() => router.back(), () => {})} hitSlop={8}>
+          <Text style={ui.bold}>Remove from this list</Text>
+        </Pressable>
+      )}
     </View>
   );
 
@@ -64,35 +70,41 @@ export default function PlaceScreen() {
 
         <View style={styles.body}>
           <Text style={styles.h1}>{p.name}</Text>
-          <Text style={ui.sub}>{metaPrefix(p)}<Text style={styles.bold}>{openLabel(p.closesAt)}</Text></Text>
+          <Text style={ui.sub}>{metaPrefix(p)}<Text style={ui.bold}>{openLabel(p)}</Text></Text>
 
           <View style={styles.pills}>
             {(Object.entries(p.minutes) as [Mode, number][]).map(([m, min]) => (
               <View key={m} style={styles.pill}>
                 <Icon name={MODE_META[m].icon} size={20} color={colors.ink} />
-                <Text style={styles.bold}>{min} min {MODE_META[m].label.toLowerCase()}</Text>
+                <Text style={ui.bold}>{min} min {MODE_META[m].label.toLowerCase()}</Text>
               </View>
             ))}
           </View>
 
-          <Pressable onPress={directions} style={[ui.cta, styles.ctaRow]} accessibilityRole="button">
-            <Icon name="navigation-variant-outline" size={22} color={colors.cream} />
-            <Text style={ui.ctaText}>Directions</Text>
-          </Pressable>
+          <View style={styles.ctaRow}>
+            <Pressable onPress={directions} style={[ui.cta, styles.ctaRow, { flex: 1 }]} accessibilityRole="button">
+              <Icon name="navigation-variant-outline" size={22} color={colors.cream} />
+              <Text style={ui.ctaText}>Directions</Text>
+            </Pressable>
+            <Pressable onPress={() => setSaving(true)} style={styles.save} accessibilityRole="button"
+              accessibilityLabel={saved ? 'Saved. Change lists' : 'Save to a list'}>
+              <Icon name={saved ? 'bookmark' : 'bookmark-outline'} size={26} color={colors.green} />
+            </Pressable>
+          </View>
 
           <View style={styles.card}>
             <Pressable onPress={() => setHoursOpen(!hoursOpen)} style={styles.cardRow}
               accessibilityRole="button" accessibilityState={{ expanded: hoursOpen }}>
               <Icon name="clock-outline" size={24} color={colors.ink} />
-              <Text style={[styles.bold, { flex: 1 }]}>Hours</Text>
-              <Text style={ui.sub}>{openLabel(p.closesAt)}</Text>
+              <Text style={[ui.bold, { flex: 1 }]}>Hours</Text>
+              <Text style={ui.sub}>{openLabel(p)}</Text>
               <Icon name={hoursOpen ? 'chevron-up' : 'chevron-down'} size={22} color={colors.muted} />
             </Pressable>
             {hoursOpen && p.hours.map(h => <Text key={h} style={[ui.sub, { paddingLeft: 50 }]}>{h}</Text>)}
             {p.address && (
               <View style={[styles.cardRow, styles.divider]}>
                 <Icon name="map-marker-outline" size={24} color={colors.ink} />
-                <Text style={styles.bold}>Address</Text>
+                <Text style={ui.bold}>Address</Text>
                 <Text style={[ui.sub, { flex: 1, textAlign: 'right' }]}>{p.address}</Text>
               </View>
             )}
@@ -100,17 +112,15 @@ export default function PlaceScreen() {
           <Text style={ui.google}>Google Maps</Text>
         </View>
       </ScrollView>
-      {back}
+      <BackButton />
+      {/* the ID it was opened by, which is the one lists store (Google may answer an old ID with a newer one) */}
+      <SaveSheet placeId={id} visible={saving} onClose={() => setSaving(false)} onSaved={setSaved} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  center: { alignItems: 'center', justifyContent: 'center', padding: 24 },
-  round: {
-    position: 'absolute', left: 16, width: 48, height: 48, borderRadius: 24,
-    backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center', ...shadow,
-  },
+  center: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   credit: {
     position: 'absolute', left: 10, bottom: 10, fontSize: 11, color: colors.white,
     textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3,
@@ -120,13 +130,13 @@ const styles = StyleSheet.create({
   dotOn: { backgroundColor: colors.ink },
   body: { padding: 20, gap: 14 },
   h1: { fontSize: 32, fontWeight: '700', color: colors.ink },
-  bold: { fontSize: 16, fontWeight: '600', color: colors.ink },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pill: {
     flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14,
     borderRadius: 20, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
   },
   ctaRow: { flexDirection: 'row', gap: 8 },
+  save: { width: 56, height: 56, borderRadius: 16, borderWidth: 2, borderColor: colors.green, alignItems: 'center', justifyContent: 'center' },
   card: { borderRadius: 16, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white, paddingVertical: 4 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   divider: { borderTopWidth: 1, borderTopColor: colors.hairline },
