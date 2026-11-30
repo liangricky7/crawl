@@ -13,6 +13,7 @@ export type Place = {
   price: number | null; // 0–3, Google priceLevel (very expensive folds into 3)
   location: LatLng;
   closesAt: string | null; // ISO; null = open 24h
+  closed: boolean; // only saved places can be closed; search returns open ones
   hours: string[];
   address: string | null;
   photos: { name: string; author: string | null }[];
@@ -23,7 +24,8 @@ export type Place = {
 const devHost = Constants.expoConfig?.hostUri?.split(':')[0] ?? 'localhost';
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? `http://${devHost}:3000`;
 
-// Results from the last search, so the place page can open without a billed Details call.
+// Places seen this session (searches + saved places tapped open), so the place page and lists can show them
+// without a billed Details call. Gone on app reload.
 export const placeCache = new Map<string, Place>();
 
 const auth = () => (token ? { Authorization: `Bearer ${token}` } : undefined);
@@ -86,7 +88,24 @@ export async function searchPlaces(origin: LatLng, minutes: number, modes: Mode[
     places = (await post<{ places: Place[] }>('/places/search', { ...trip(origin, minutes, modes), ...opts })).places;
     if (area?.length) searches.push({ key, area, places });
   }
-  placeCache.clear();
+  // older places stay for My Lists, minus travel minutes, which were from another origin
+  for (const [id, p] of placeCache) placeCache.set(id, { ...p, minutes: {} });
   for (const p of places) placeCache.set(p.id, p);
   return places;
+}
+
+// one saved place that isn't in placeCache; a billed Details call, so only on tap.
+// Calls already in flight are shared, so a double tap pays once. A failure carries the HTTP status (404 = Google dropped it).
+const fetching = new Map<string, Promise<Place>>();
+export function fetchPlace(id: string): Promise<Place> {
+  const run = fetching.get(id) ?? fetch(`${API_URL}/places/${encodeURIComponent(id)}`, { headers: auth() })
+    .then(async res => {
+      if (!res.ok) throw Object.assign(new Error(`/places/${id} ${res.status}`), { status: res.status });
+      const p: Place = await res.json();
+      placeCache.set(id, p);
+      return p;
+    })
+    .finally(() => fetching.delete(id));
+  fetching.set(id, run);
+  return run;
 }

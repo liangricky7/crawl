@@ -1,7 +1,7 @@
 import Fastify, { FastifyReply, FastifyRequest } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { MODES, Mode, fetchIsochrone } from './isochrone';
-import { CATEGORIES, SearchOpts, photoUrl, searchPlaces, withMinutes } from './places';
+import { CATEGORIES, SearchOpts, photoUrl, placeDetails, searchPlaces, withMinutes } from './places';
 
 for (const k of ['TRAVELTIME_APP_ID', 'TRAVELTIME_API_KEY', 'GOOGLE_PLACES_API_KEY', 'EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY']) {
   if (!process.env[k]) {
@@ -116,6 +116,13 @@ app.register(async api => {
     const timed = await withMinutes({ latitude: lat, longitude: lng }, located, minutes, modes);
     return { minutes: Object.fromEntries(timed.map(p => [p.id, p.minutes])) }; // missing id = unreachable
   });
+
+  // a saved place the app doesn't have loaded (billed Details call, made only when the user taps it)
+  api.get<{ Params: { id: string } }>('/places/:id', {
+    onRequest: signedIn,
+    config: { rateLimit: { max: 60, timeWindow: '1 hour' } },
+    schema: { params: { type: 'object', properties: { id: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,300}$' } } } },
+  }, async req => placeDetails(req.params.id));
 
   // 302 to Google's keyless photo URL; each hit is a billed Photo call, hence the limit (~20 thumbnails per search).
   // Cached an hour so re-showing a row doesn't pay again; Google's photo links outlive that.

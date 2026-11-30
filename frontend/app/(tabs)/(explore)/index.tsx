@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { LatLng, Marker, Polygon } from 'react-native-maps';
 import BottomSheet, { BottomSheetFlatList, BottomSheetTextInput, BottomSheetView } from '@gorhom/bottom-sheet';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { Category, Mode, Place, Shape, fetchIsochrone, photo, searchPlaces } from '../../../src/api';
+import { Category, Mode, Place, Shape, fetchIsochrone, searchPlaces } from '../../../src/api';
 import { defaultModes, useSession } from '../../../src/auth';
 import { FilterBar, MODE_META } from '../../../src/FilterBar';
 import { inside } from '../../../src/geo';
-import { fastest, metaPrefix, openLabel } from '../../../src/format';
+import { fastest } from '../../../src/format';
+import { PlaceRow } from '../../../src/PlaceRow';
 import { colors, shadow, ui } from '../../../src/theme';
 
 const WASH = { fillColor: colors.isoMask, strokeColor: 'transparent', strokeWidth: 0 };
@@ -249,7 +250,10 @@ export default function Explore() {
             }
             ListEmptyComponent={<Text style={ui.sub}>No open spots found. Try more time, another mode, or another category.</Text>}
             ListFooterComponent={places.length ? <Text style={[ui.google, { marginTop: 12 }]}>Google Maps</Text> : undefined}
-            renderItem={({ item: p, index }: { item: Place; index: number }) => <Row p={p} n={index + 1} onPress={() => open(p)} />}
+            renderItem={({ item: p, index }: { item: Place; index: number }) => (
+              <PlaceRow p={p} onPress={() => open(p)}
+                badge={<View style={[styles.pin, styles.rowNum]}><Text style={styles.pinText}>{index + 1}</Text></View>} />
+            )}
           />
         ) : (
           <BottomSheetView>
@@ -306,30 +310,6 @@ export default function Explore() {
   );
 }
 
-function Row({ p, n, onPress }: { p: Place; n: number; onPress: () => void }) {
-  const f = fastest(p);
-  return (
-    <Pressable onPress={onPress} style={styles.row} accessibilityRole="button">
-      <View>
-        {p.photos[0]
-          ? <Image source={photo(p.photos[0].name, 200)} style={styles.thumb} />
-          : <View style={styles.thumb} />}
-        <View style={[styles.pin, styles.rowNum]}><Text style={styles.pinText}>{n}</Text></View>
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.name} numberOfLines={1}>{p.name}</Text>
-        <Text style={styles.meta} numberOfLines={2}>{metaPrefix(p)}<Text style={styles.metaBold}>{openLabel(p.closesAt)}</Text></Text>
-      </View>
-      {f && (
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={styles.name}>{f[1]} min</Text>
-          <Text style={styles.meta}>{MODE_META[f[0]].label.toLowerCase()}</Text>
-        </View>
-      )}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   banner: {
     position: 'absolute', top: 64, alignSelf: 'center', maxWidth: '90%',
@@ -359,13 +339,5 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 15, color: colors.ink },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -8 },
   h1: { fontSize: 30, fontWeight: '700', color: colors.ink },
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: colors.hairline,
-  },
-  thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: colors.hairline },
   rowNum: { position: 'absolute', top: -8, left: -8 },
-  name: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  meta: { fontSize: 14, color: colors.muted },
-  metaBold: { fontWeight: '600', color: colors.ink },
 });

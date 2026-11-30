@@ -16,10 +16,10 @@ const PRICE_NUM: Record<string, number> = {
 
 // The field mask picks the billing SKU, so it lives here and nowhere else.
 // priceLevel + currentOpeningHours make this Text Search Enterprise ($35/1000, 1000 free/month);
-// address and photos ride along at no extra cost, which is why the place page needs no Details call.
+// address, photos and business status ride along at no extra cost, which is why the place page needs no Details call after a search.
 const FIELD_MASK = [
   'places.id', 'places.displayName', 'places.location', 'places.primaryTypeDisplayName',
-  'places.priceLevel', 'places.currentOpeningHours', 'places.formattedAddress', 'places.photos',
+  'places.priceLevel', 'places.currentOpeningHours', 'places.formattedAddress', 'places.photos', 'places.businessStatus',
 ].join(',');
 
 // Text Search calls per search = 4 tiles × categories (≈ $0.14 per category, so up to $0.56 with all 4).
@@ -82,7 +82,8 @@ async function google(path: string, init: RequestInit = {}): Promise<any> {
     ...init,
     headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY!, ...init.headers },
   });
-  if (!res.ok) throw new Error(`Places ${path.split('?')[0]} ${res.status}: ${await res.text()}`);
+  // a 404 (e.g. a saved place ID Google has retired) passes through to the app; anything else is a 502
+  if (!res.ok) throw Object.assign(new Error(`Places ${path.split('?')[0]} ${res.status}: ${await res.text()}`), { statusCode: res.status === 404 ? 404 : undefined });
   return res.json();
 }
 
@@ -93,6 +94,11 @@ const textSearch = async (body: unknown): Promise<any[]> =>
 export const photoUrl = async (name: string, width: number): Promise<string> =>
   (await google(`${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`)).photoUri;
 
+// One place by ID, for saved places that aren't in this session's search results.
+// Same fields as search, so Place Details Enterprise (~$20/1000, 1000 free/month); the app calls it only on tap.
+export const placeDetails = async (id: string) =>
+  toPlace(await google(`places/${id}`, { headers: { 'X-Goog-FieldMask': FIELD_MASK.replaceAll('places.', '') } }));
+
 export function toPlace(p: any) {
   return {
     id: p.id as string,
@@ -101,6 +107,8 @@ export function toPlace(p: any) {
     price: (PRICE_NUM[p.priceLevel] ?? null) as number | null,
     location: p.location as Point,
     closesAt: (p.currentOpeningHours?.nextCloseTime ?? null) as string | null, // null = open 24h / unknown
+    // search only returns open places; a saved place may be closed now, or for good
+    closed: p.currentOpeningHours?.openNow === false || (p.businessStatus ?? 'OPERATIONAL') !== 'OPERATIONAL',
     hours: (p.currentOpeningHours?.weekdayDescriptions ?? []) as string[],
     address: (p.formattedAddress ?? null) as string | null,
     // Google requires showing photo author attributions wherever the photo shows
