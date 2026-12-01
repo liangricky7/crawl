@@ -10,7 +10,7 @@ import { Category, Mode, Place, Shape, fetchIsochrone, searchPlaces } from '../.
 import { defaultModes, useSession } from '../../../src/auth';
 import { FilterBar, MODE_META } from '../../../src/FilterBar';
 import { inside } from '../../../src/geo';
-import { takeNextOrigin } from '../../../src/outings';
+import { takeNextOrigin, votingNow } from '../../../src/outings';
 import { fastest } from '../../../src/format';
 import { PlaceRow } from '../../../src/PlaceRow';
 import { colors, shadow, ui } from '../../../src/theme';
@@ -84,7 +84,13 @@ export default function Explore() {
 
   const origin = pin ?? me;
   // Go Here Next / Find Next Spot (outings) hand over where the next search starts
-  useFocusEffect(useCallback(() => { const o = takeNextOrigin(); if (o) setPin(o); }, []));
+  // and the group's vote on the next stop, if one's going
+  const [voting, setVoting] = useState(0);
+  useFocusEffect(useCallback(() => {
+    const o = takeNextOrigin();
+    if (o) setPin(o);
+    votingNow().then(setVoting, () => {});
+  }, []));
   const list = useMemo(() => (places ? sorted(places, sort) : []), [places, sort]);
 
   useEffect(() => {
@@ -198,6 +204,13 @@ export default function Explore() {
         <Icon name="account-plus-outline" size={22} color={colors.ink} />
         <Text style={ui.bold}>Group</Text>
       </Pressable>
+
+      {voting > 0 && (
+        <Pressable onPress={() => router.push('/vote')} style={styles.voting} accessibilityRole="button">
+          <Text style={ui.bold}>Picking what's next</Text>
+          <View style={styles.voteBtn}><Text style={styles.voteText}>Vote</Text></View>
+        </Pressable>
+      )}
 
       {error && !loading && (
         <View style={styles.banner}>
@@ -322,6 +335,12 @@ const styles = StyleSheet.create({
     position: 'absolute', top: 60, right: 16, flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: colors.white, borderRadius: 22, paddingHorizontal: 16, height: 44, ...shadow,
   },
+  voting: {
+    position: 'absolute', top: 60, left: 16, flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: colors.white, borderRadius: 22, paddingLeft: 16, paddingRight: 4, height: 44, ...shadow,
+  },
+  voteBtn: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.green, justifyContent: 'center' },
+  voteText: { color: colors.cream, fontSize: 15, fontWeight: '700' },
   banner: {
     position: 'absolute', top: 116, alignSelf: 'center', maxWidth: '90%',
     backgroundColor: colors.cream, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, ...shadow,

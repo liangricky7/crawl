@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { fetchPlace, placeCache } from '../../../src/api';
-import { places } from '../../../src/format';
+import { names, places } from '../../../src/format';
 import { useSession } from '../../../src/auth';
 import { Outing, deleteOuting, endOuting, getOutings, leaveOuting, renameOuting, setNextOrigin, startOuting } from '../../../src/outings';
 import { colors, ui } from '../../../src/theme';
@@ -13,8 +13,8 @@ import { colors, ui } from '../../../src/theme';
 const stopName = (id: string, i: number) => placeCache.get(id)?.name ?? `Stop ${i + 1}`;
 // "with Sam and Kim" (everyone else in the group), or nothing when it's just you
 const others = (o: Outing, me?: string) => {
-  const names = o.members.filter(m => m.user_id !== me).map(m => m.name);
-  return names.length ? ` with ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}` : '';
+  const n = o.members.filter(m => m.user_id !== me).map(m => m.name);
+  return n.length ? ` with ${names(n)}` : '';
 };
 
 export default function OutingsScreen() {
@@ -93,9 +93,16 @@ export default function OutingsScreen() {
             );
           })}
           <View style={styles.buttons}>
-            <Pressable onPress={() => findNext(live)} style={[ui.cta, { flex: 1 }]} accessibilityRole="button">
-              <Text style={ui.ctaText}>Find Next Spot</Text>
-            </Pressable>
+            {/* with a group, the next stop is a vote */}
+            {live.members.length > 1 ? (
+              <Pressable onPress={() => router.navigate('/vote')} style={[ui.cta, { flex: 1 }]} accessibilityRole="button">
+                <Text style={ui.ctaText}>Vote on Next Spot</Text>
+              </Pressable>
+            ) : (
+              <Pressable onPress={() => findNext(live)} style={[ui.cta, { flex: 1 }]} accessibilityRole="button">
+                <Text style={ui.ctaText}>Find Next Spot</Text>
+              </Pressable>
+            )}
             {me && (
               <Pressable onPress={() => (mine(live) ? end(live) : leave(live))} style={ui.ghost} accessibilityRole="button">
                 <Text style={ui.ghostText}>{mine(live) ? 'End' : 'Leave'}</Text>

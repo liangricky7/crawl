@@ -17,3 +17,6 @@ export function fastest(p: Place): [Mode, number] | undefined {
 export const metaPrefix = (p: Place) => [p.category, p.price == null ? null : p.price === 0 ? 'Free' : '$'.repeat(p.price)].filter(Boolean).map(x => `${x}, `).join('');
 
 export const places = (n: number) => `${n} ${n === 1 ? 'place' : 'places'}`;
+
+// "Sam, Kim and Alex"
+export const names = (n: string[]) => n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] ?? '';

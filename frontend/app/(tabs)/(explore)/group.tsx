@@ -1,34 +1,31 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import QRCode from 'react-native-qrcode-svg';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useSession } from '../../../src/auth';
-import { Outing, findCode, getOutings, joinOuting, startOuting } from '../../../src/outings';
+import { Outing, findCode, initials, getOutings, joinOuting, startOuting } from '../../../src/outings';
+import { Sheet } from '../../../src/Sheet';
 import { colors, ui } from '../../../src/theme';
 
-// The Group sheet from Explore (docs/design/Group-Invite, Group-Join): a card sized to its content over the dimmed
-// map, tab bar still showing. Invite friends into your live outing (share sheet, QR, code), or join a friend's.
+// The Group sheet from Explore (docs/design/Group-Invite, Group-Join): invite friends into your live outing (share
+// sheet, QR, code), or join a friend's.
 export default function GroupSheet() {
   const [tab, setTab] = useState<'invite' | 'join'>('invite');
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.root}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => router.back()} accessibilityLabel="Close" />
-      <View style={styles.sheet}>
-        <View style={styles.grabber} />
-        <View style={styles.tabs}>
-          {(['invite', 'join'] as const).map(t => (
-            <Pressable key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]} accessibilityRole="tab"
-              accessibilityState={{ selected: tab === t }}>
-              <Text style={[styles.tabText, tab !== t && { color: colors.muted }]}>{t === 'invite' ? 'Invite friends' : 'Join a group'}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {tab === 'invite' ? <Invite /> : <Join />}
+    <Sheet>
+      <View style={styles.tabs}>
+        {(['invite', 'join'] as const).map(t => (
+          <Pressable key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]} accessibilityRole="tab"
+            accessibilityState={{ selected: tab === t }}>
+            <Text style={[styles.tabText, tab !== t && { color: colors.muted }]}>{t === 'invite' ? 'Invite friends' : 'Join a group'}</Text>
+          </Pressable>
+        ))}
       </View>
-    </KeyboardAvoidingView>
+      {tab === 'invite' ? <Invite /> : <Join />}
+    </Sheet>
   );
 }
 
@@ -88,7 +85,7 @@ function Invite() {
       </View>
       <View style={styles.row}>
         {live.members.map(m => (
-          <View key={m.user_id} style={styles.avatar}><Text style={ui.bold}>{m.user_id === me ? 'ME' : m.name.slice(0, 2).toUpperCase()}</Text></View>
+          <View key={m.user_id} style={styles.avatar}><Text style={ui.bold}>{initials(m, me)}</Text></View>
         ))}
         {Array.from({ length: empty }, (_, i) => <View key={i} style={[styles.avatar, styles.seat]} />)}
         <Text style={[ui.bold, { flex: 1, textAlign: 'right' }]}>
@@ -161,12 +158,6 @@ function Join() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.3)' },
-  sheet: {
-    backgroundColor: colors.cream, borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    paddingHorizontal: 24, paddingTop: 10, paddingBottom: 24, gap: 18,
-  },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.muted, marginBottom: 8 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   tabs: { flexDirection: 'row', padding: 5, borderRadius: 18, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.hairline },
   tab: { flex: 1, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
