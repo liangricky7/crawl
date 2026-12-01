@@ -132,8 +132,7 @@ export default function Explore() {
   useEffect(() => { searchRun.current++; setPlaces(null); setSearchError(null); }, [origin?.latitude, origin?.longitude, minutes, modes.join(), prices.join()]);
 
   const search = async () => {
-    if (!session) return setSearchError('Not signed in. Check the dev account in .env.'); // search is billed, so it needs an account
-    if (!origin || searching) return;
+    if (!session || !origin || searching) return; // tabs only show signed in; search is billed
     setSearching(true);
     setSearchError(null);
     const run = searchRun.current;
