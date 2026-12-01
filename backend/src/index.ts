@@ -43,7 +43,7 @@ async function userOf(auth = '', ip: string): Promise<string | null> {
 }
 app.decorateRequest('user', null);
 app.addHook('onRequest', async req => { req.user = await userOf(req.headers.authorization, req.ip); });
-// billed routes (Google) need an account for now
+// billed routes (TravelTime, Google) need an account
 const signedIn = async (req: FastifyRequest, reply: FastifyReply) => {
   if (!req.user) return reply.code(401).send({ error: 'sign_in_required' });
 };
@@ -66,7 +66,7 @@ app.setErrorHandler((err: { statusCode?: number }, req, reply) => {
 
 // routes live in a plugin so they register after rate-limit has loaded and get wrapped by it
 app.register(async api => {
-  api.post<{ Body: Trip }>('/isochrone', { schema: { body: tripBody } }, async req => {
+  api.post<{ Body: Trip }>('/isochrone', { onRequest: signedIn, schema: { body: tripBody } }, async req => {
     const { lat, lng, minutes, modes } = req.body;
     return { shapes: await fetchIsochrone({ lat, lng }, minutes, modes) };
   });

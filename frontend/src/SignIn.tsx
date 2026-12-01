@@ -14,6 +14,7 @@ export function SignIn() {
 
   // the tabs replace this screen on their own once a session exists
   const run = async (f: () => Promise<string | null | void>) => {
+    if (busy) return; // Return on the keyboard skips the disabled button
     setBusy(true);
     setNote(null);
     try {
@@ -24,16 +25,13 @@ export function SignIn() {
       setBusy(false);
     }
   };
-  const google = () => run(async () => void (await signInWithGoogle()));
+  const google = () => run(signInWithGoogle);
+  const empty = !email.trim() || !password;
   const submit = () => run(async () => {
-    if (!creating) {
-      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      if (error) throw error;
-      return;
-    }
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+    const creds = { email: email.trim(), password };
+    const { data, error } = await (creating ? supabase.auth.signUp(creds) : supabase.auth.signInWithPassword(creds));
     if (error) throw error;
-    // no session = Supabase's "Confirm email" is on, so the account waits for that link
+    // only sign-up comes back without a session: Supabase's "Confirm email" is on, so the account waits for that link
     return data.session ? null : 'Check your email to confirm your account, then sign in.';
   });
 
@@ -55,8 +53,7 @@ export function SignIn() {
         autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" style={styles.input} />
       <TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={colors.muted}
         secureTextEntry textContentType={creating ? 'newPassword' : 'password'} onSubmitEditing={submit} style={styles.input} />
-      <Pressable onPress={submit} disabled={busy || !email.trim() || !password} accessibilityRole="button"
-        style={[ui.cta, (!email.trim() || !password) && { opacity: 0.5 }]}>
+      <Pressable onPress={submit} disabled={busy || empty} accessibilityRole="button" style={[ui.cta, empty && { opacity: 0.5 }]}>
         {busy ? <ActivityIndicator color={colors.cream} /> : <Text style={ui.ctaText}>{creating ? 'Create Account' : 'Sign In'}</Text>}
       </Pressable>
       {note && <Text style={[ui.sub, { textAlign: 'center' }]}>{note}</Text>}

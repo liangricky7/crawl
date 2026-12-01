@@ -18,24 +18,27 @@ AppState.addEventListener('change', s => (s === 'active' ? supabase.auth.startAu
 // catches that address itself (so it works in Expo Go too), and the code is swapped for a session.
 // Not Linking.createURL: in Expo Go that's exp://<LAN IP>/…, and Supabase never redirects to a private IP.
 // ponytail: Android Expo Go hands crawl:// to the OS instead of catching it; fine in a real build.
-// crawl://** must be in Supabase's Redirect URLs. Resolves false if the sheet was closed.
+// crawl://** must be in Supabase's Redirect URLs. Closing the sheet just returns.
 const redirectTo = 'crawl://auth';
 export async function signInWithGoogle() {
   const { data, error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true } });
   if (error) throw error;
   const res = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-  if (res.type !== 'success') return false;
+  if (res.type !== 'success') return;
   const { code, error_description } = Linking.parse(res.url).queryParams ?? {};
   if (typeof code !== 'string') throw new Error(String(error_description ?? 'Google sign-in failed'));
-  await supabase.auth.exchangeCodeForSession(code).then(r => { if (r.error) throw r.error; });
-  return true;
+  // flowId picks this attempt's PKCE verifier (supabase-js is retiring the shared fallback slot)
+  const { error: e } = await supabase.auth.exchangeCodeForSession(code, { flowId: data.flowId ?? undefined });
+  if (e) throw e;
 }
 
 // latest access token, for backend calls; kept in sync on sign-in, sign-out and refresh
 export let token: string | undefined;
 supabase.auth.onAuthStateChange((_e, s) => { token = s?.access_token; });
 
-// undefined until the stored session has been read, so the sign-in screen doesn't flash on launch
+// undefined until the stored session has been read, so the sign-in screen doesn't flash on launch.
+// ponytail: opened offline with an expired token, this reads null (sign-in screen) until the refresh succeeds
+// online, then the tabs come back on their own; show an offline note there if that bites
 export function useSession() {
   const [session, setSession] = useState<Session | null>();
   useEffect(() => {
