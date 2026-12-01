@@ -194,6 +194,11 @@ export default function Explore() {
         ))}
       </MapView>
 
+      <Pressable onPress={() => router.push('/group')} style={styles.group} accessibilityRole="button" accessibilityLabel="Group: invite or join">
+        <Icon name="account-plus-outline" size={22} color={colors.ink} />
+        <Text style={ui.bold}>Group</Text>
+      </Pressable>
+
       {error && !loading && (
         <View style={styles.banner}>
           <Text style={styles.bannerText}>{error}</Text>
@@ -313,8 +318,12 @@ export default function Explore() {
 }
 
 const styles = StyleSheet.create({
+  group: {
+    position: 'absolute', top: 60, right: 16, flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: colors.white, borderRadius: 22, paddingHorizontal: 16, height: 44, ...shadow,
+  },
   banner: {
-    position: 'absolute', top: 64, alignSelf: 'center', maxWidth: '90%',
+    position: 'absolute', top: 116, alignSelf: 'center', maxWidth: '90%',
     backgroundColor: colors.cream, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, ...shadow,
   },
   bannerText: { color: colors.ink, fontSize: 14, textAlign: 'center' },
