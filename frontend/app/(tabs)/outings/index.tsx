@@ -94,15 +94,10 @@ export default function OutingsScreen() {
           })}
           <View style={styles.buttons}>
             {/* with a group, the next stop is a vote */}
-            {live.members.length > 1 ? (
-              <Pressable onPress={() => router.navigate('/vote')} style={[ui.cta, { flex: 1 }]} accessibilityRole="button">
-                <Text style={ui.ctaText}>Vote on Next Spot</Text>
-              </Pressable>
-            ) : (
-              <Pressable onPress={() => findNext(live)} style={[ui.cta, { flex: 1 }]} accessibilityRole="button">
-                <Text style={ui.ctaText}>Find Next Spot</Text>
-              </Pressable>
-            )}
+            <Pressable onPress={() => (live.members.length > 1 ? router.navigate('/vote') : findNext(live))} style={[ui.cta, { flex: 1 }]}
+              accessibilityRole="button">
+              <Text style={ui.ctaText}>{live.members.length > 1 ? 'Vote on Next Spot' : 'Find Next Spot'}</Text>
+            </Pressable>
             {me && (
               <Pressable onPress={() => (mine(live) ? end(live) : leave(live))} style={ui.ghost} accessibilityRole="button">
                 <Text style={ui.ghostText}>{mine(live) ? 'End' : 'Leave'}</Text>

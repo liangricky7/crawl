@@ -7,7 +7,7 @@ import { colors } from './theme';
 export function Sheet({ children }: { children: React.ReactNode }) {
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => router.back()} accessibilityLabel="Close" />
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" />
       <View style={styles.sheet}>
         <View style={styles.grabber} />
         {children}

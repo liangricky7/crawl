@@ -28,8 +28,8 @@ export default function PlaceScreen() {
   const [suggesting, setSuggesting] = useState<'busy' | 'failed' | null>(null);
   // solo: Go Here Next. In a group the vote picks the next stop: members suggest, the owner can do both (their call)
   const me = useSession()?.user.id;
-  const [group, setGroup] = useState<Awaited<ReturnType<typeof liveGroup>>>(null);
-  useEffect(() => { liveGroup().then(setGroup, () => {}); }, []);
+  const [group, setGroup] = useState<Awaited<ReturnType<typeof liveGroup>>>(); // undefined while loading: no buttons yet
+  useEffect(() => { liveGroup().then(setGroup, () => setGroup(null)); }, []); // the database still guards Go Here Next
   const inGroup = !!group && group.size > 1;
   const inExplore = useSegments().includes('(explore)'); // this page is also mounted in the Lists and Outings stacks
   const { width } = useWindowDimensions();
@@ -64,15 +64,17 @@ export default function PlaceScreen() {
     goHereNext(id).then(() => {
       setGoing(null);
       setNextOrigin(p.location);
-      // In Explore's stack the map is right under this page. From another tab, switch to Explore.
-      if (inExplore) router.back(); else router.navigate('/');
+      // back down Explore's stack to the map (it may be under the vote sheet), or switch to Explore from another tab
+      if (inExplore) router.dismissTo('/'); else router.navigate('/');
     }, () => setGoing('failed'));
   };
 
   // puts it up for the group's vote and opens What's next? (switching to Explore from another tab)
   const toGroup = () => {
     setSuggesting('busy');
-    suggest(id).then(() => { setSuggesting(null); router.navigate('/vote'); }, () => setSuggesting('failed'));
+    // dismissTo reuses the vote sheet if this page was opened from it, else swaps this page for it
+    suggest(id).then(() => { setSuggesting(null); inExplore ? router.dismissTo('/vote') : router.navigate('/vote'); },
+      () => setSuggesting('failed'));
   };
 
   return (
@@ -128,7 +130,7 @@ export default function PlaceScreen() {
               </>}
             </Pressable>
           )}
-          {(!inGroup || group.owner === me) && (
+          {group !== undefined && (!inGroup || group.owner === me) && (
             <Pressable onPress={next} disabled={going === 'busy'} style={ui.ghost} accessibilityRole="button"
               accessibilityHint={inGroup ? 'Skips the vote: adds it to the outing for everyone' : 'Adds it to your outing and searches from here next'}>
               {going === 'busy' ? <ActivityIndicator color={colors.green} /> : <>

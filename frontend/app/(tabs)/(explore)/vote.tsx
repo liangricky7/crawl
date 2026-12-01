@@ -19,11 +19,12 @@ export default function VoteSheet() {
   const [list, setList] = useState<Suggestion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const loading = useRef(false);
+  const loading = useRef(false), again = useRef(false);
 
-  // re-checks every few seconds while open, like the Group sheet; a failed poll keeps what's showing
+  // re-checks every few seconds while open, like the Group sheet; a failed poll keeps what's showing.
+  // A load asked for mid-load runs right after, so your own vote never waits for the next poll.
   const load = async () => {
-    if (loading.current) return;
+    if (loading.current) return void (again.current = true);
     loading.current = true;
     try {
       const o = (await getOutings()).find(x => !x.ended_at) ?? null;
@@ -34,6 +35,7 @@ export default function VoteSheet() {
       setError("Couldn't load the vote. Try again.");
     } finally {
       loading.current = false;
+      if (again.current) { again.current = false; load(); }
     }
   };
   useFocusEffect(useCallback(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, []));
@@ -53,8 +55,7 @@ export default function VoteSheet() {
     setBusy(true);
     f().then(load, () => setError("Couldn't save that. Try again.")).finally(() => setBusy(false));
   };
-  const top = list[0]?.voters.length ?? 0;
-  const leader = top > (list[1]?.voters.length ?? 0) ? list[0] : undefined; // no leader while tied
+  const leader = (list[0]?.voters.length ?? 0) > (list[1]?.voters.length ?? 0) ? list[0] : undefined; // none while tied
   const mine = list.find(s => me && s.voters.includes(me))?.place_id;
   const n = live?.members.length ?? 1, voted = list.reduce((t, s) => t + s.voters.length, 0);
   const owner = !!me && live?.user_id === me;
@@ -65,10 +66,9 @@ export default function VoteSheet() {
   const go = () => act(async () => {
     await goHereNext(target!.place_id);
     if (targetPlace) setNextOrigin(targetPlace.location);
-    router.back(); // Explore searches from the new stop
+    router.dismissTo('/'); // to the map, which searches from the new stop
   });
   const waiting = live?.members.filter(m => !list.some(s => s.voters.includes(m.user_id))) ?? [];
-  const member = (id: string) => live?.members.find(m => m.user_id === id);
 
   return (
     <Sheet>
@@ -105,16 +105,17 @@ export default function VoteSheet() {
                     </Text>
                   </Pressable>
                   <Pressable onPress={() => act(() => vote(live!.id, on ? null : s.place_id))} disabled={busy}
-                    style={[styles.vote, on && ui.on]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                    style={[styles.vote, on && ui.on]} accessibilityRole="button" accessibilityState={{ selected: on }}
+                    accessibilityLabel={`${on ? 'Your vote' : 'Vote'}: ${p?.name ?? 'suggested spot'}`}>
                     <Text style={[styles.voteText, on && { color: colors.cream }]}>{on ? 'Your vote' : 'Vote'}</Text>
                   </Pressable>
                 </View>
                 <View style={styles.bar}>
-                  <View style={[styles.fill, { width: `${(100 * s.voters.length) / Math.max(1, live?.members.length ?? 1)}%` }]} />
+                  <View style={[styles.fill, { width: `${(100 * s.voters.length) / n}%` }]} />
                 </View>
                 <View style={styles.row}>
                   {s.voters.map((id, i) => {
-                    const m = member(id);
+                    const m = live?.members.find(x => x.user_id === id);
                     return m && <View key={id} style={[styles.avatar, i > 0 && { marginLeft: -16 }]}><Text style={styles.initials}>{initials(m, me)}</Text></View>;
                   })}
                   <Text style={ui.sub}>
@@ -132,7 +133,7 @@ export default function VoteSheet() {
       )}
       {/* ponytail: no Nudge until push notifications (P3) */}
       {live && (
-        <Pressable onPress={() => router.back()} style={styles.suggest} accessibilityRole="button" accessibilityHint="Back to the map to find a spot">
+        <Pressable onPress={() => router.dismissTo('/')} style={styles.suggest} accessibilityRole="button" accessibilityHint="Back to the map to find a spot">
           <Text style={ui.ghostText}>+ Suggest a spot</Text>
         </Pressable>
       )}
