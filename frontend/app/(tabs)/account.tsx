@@ -30,7 +30,7 @@ export default function AccountScreen() {
           <Text style={ui.sub}>Explore starts with these.</Text>
           <ModePicker modes={modes} onModes={save} />
           {error && <Text style={ui.sub}>{error}</Text>}
-          <Pressable onPress={() => supabase.auth.signOut()} style={[ui.ghost, { marginTop: 24 }]} accessibilityRole="button">
+          <Pressable onPress={() => supabase.auth.signOut({ scope: 'local' })} style={[ui.ghost, { marginTop: 24 }]} accessibilityRole="button">
             <Text style={ui.ghostText}>Sign Out</Text>
           </Pressable>
         </>

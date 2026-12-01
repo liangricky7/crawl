@@ -42,3 +42,4 @@ export const removeStop = async (outingId: string, placeId: string) =>
 let next: { latitude: number; longitude: number } | null = null;
 export const setNextOrigin = (o: typeof next) => { next = o; };
 export const takeNextOrigin = () => { const o = next; next = null; return o; };
+supabase.auth.onAuthStateChange(e => { if (e === 'SIGNED_OUT') next = null; }); // never hand one account's stop to the next
