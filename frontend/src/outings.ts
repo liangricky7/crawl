@@ -44,11 +44,13 @@ export async function startOuting(): Promise<string> {
   return (await supabase.from('outings').select('id').is('ended_at', null).single().throwOnError()).data.id;
 }
 
+// the live outing, starting one if there isn't
+const liveId = async () => (await supabase.from('outings').select('id').is('ended_at', null).maybeSingle().throwOnError()).data?.id ?? startOuting();
+
 // "Go Here Next": adds the place to the live outing, starting one if there isn't.
 // A place already in it moves to the end (went back there), so it's where the next search starts.
 export async function goHereNext(placeId: string) {
-  const live = (await supabase.from('outings').select('id').is('ended_at', null).maybeSingle().throwOnError()).data;
-  const outing_id = live?.id ?? await startOuting();
+  const outing_id = await liveId();
   await supabase.from('outing_stops').upsert({ outing_id, place_id: placeId, added_at: new Date().toISOString() }).throwOnError();
 }
 
@@ -62,7 +64,7 @@ export async function getVote(outingId: string): Promise<Suggestion[]> {
     .sort((a, b) => b.voters.length - a.voters.length);
 }
 // the spot the vote settled on: more than half the group, or everyone voted and it has the most (list is most votes
-// first). Until then only the owner can add the next stop; the database checks the same (settled_votes migration).
+// first). Until then only the owner can add the next stop; the database checks the same (vote_settled).
 export function winner(list: Suggestion[], members: number) {
   const [a, b] = list, total = list.reduce((t, s) => t + s.voters.length, 0);
   return a && (a.voters.length * 2 > members || (total === members && a.voters.length > (b?.voters.length ?? 0))) ? a : undefined;
@@ -75,8 +77,7 @@ export async function liveGroup() {
 // from a place page; starts an outing if there isn't one, like Go Here Next. Suggesting it is your vote for it
 // (moving any vote you'd cast), even if someone else suggested it first.
 export async function suggest(placeId: string) {
-  const live = (await supabase.from('outings').select('id').is('ended_at', null).maybeSingle().throwOnError()).data;
-  const outing_id = live?.id ?? await startOuting();
+  const outing_id = await liveId();
   await supabase.from('outing_suggestions').upsert({ outing_id, place_id: placeId }, { ignoreDuplicates: true }).throwOnError();
   await vote(outing_id, placeId);
 }
