@@ -5,7 +5,8 @@ import { BackButton } from '../../../../src/BackButton';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { Mode, fetchPlace, photo, placeCache } from '../../../../src/api';
 import { removePlace } from '../../../../src/lists';
-import { goHereNext, removeStop, setNextOrigin } from '../../../../src/outings';
+import { goHereNext, liveGroup, removeStop, setNextOrigin, suggest } from '../../../../src/outings';
+import { useSession } from '../../../../src/auth';
 import { MODE_META } from '../../../../src/FilterBar';
 import { fastest, metaPrefix, openLabel } from '../../../../src/format';
 import { SaveSheet } from '../../../../src/SaveSheet';
@@ -24,6 +25,12 @@ export default function PlaceScreen() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [going, setGoing] = useState<'busy' | 'failed' | null>(null);
+  const [suggesting, setSuggesting] = useState<'busy' | 'failed' | null>(null);
+  // solo: Go Here Next. In a group the vote picks the next stop: members suggest, the owner can do both (their call)
+  const me = useSession()?.user.id;
+  const [group, setGroup] = useState<Awaited<ReturnType<typeof liveGroup>>>(null);
+  useEffect(() => { liveGroup().then(setGroup, () => {}); }, []);
+  const inGroup = !!group && group.size > 1;
   const inExplore = useSegments().includes('(explore)'); // this page is also mounted in the Lists and Outings stacks
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(0);
@@ -60,6 +67,12 @@ export default function PlaceScreen() {
       // In Explore's stack the map is right under this page. From another tab, switch to Explore.
       if (inExplore) router.back(); else router.navigate('/');
     }, () => setGoing('failed'));
+  };
+
+  // puts it up for the group's vote and opens What's next? (switching to Explore from another tab)
+  const toGroup = () => {
+    setSuggesting('busy');
+    suggest(id).then(() => { setSuggesting(null); router.navigate('/vote'); }, () => setSuggesting('failed'));
   };
 
   return (
@@ -106,14 +119,26 @@ export default function PlaceScreen() {
               <Icon name={saved ? 'bookmark' : 'bookmark-outline'} size={26} color={colors.green} />
             </Pressable>
           </View>
-          <Pressable onPress={next} disabled={going === 'busy'} style={ui.ghost} accessibilityRole="button"
-            accessibilityHint="Adds it to your outing and searches from here next">
-            {going === 'busy' ? <ActivityIndicator color={colors.green} /> : <>
-              <Icon name="map-marker-plus-outline" size={22} color={colors.green} />
-              <Text style={ui.ghostText}>Go Here Next</Text>
-            </>}
-          </Pressable>
+          {inGroup && (
+            <Pressable onPress={toGroup} disabled={suggesting === 'busy'} style={ui.ghost} accessibilityRole="button"
+              accessibilityHint="Your group votes on it for the next stop">
+              {suggesting === 'busy' ? <ActivityIndicator color={colors.green} /> : <>
+                <Icon name="vote-outline" size={22} color={colors.green} />
+                <Text style={ui.ghostText}>Suggest to Group</Text>
+              </>}
+            </Pressable>
+          )}
+          {(!inGroup || group.owner === me) && (
+            <Pressable onPress={next} disabled={going === 'busy'} style={ui.ghost} accessibilityRole="button"
+              accessibilityHint={inGroup ? 'Skips the vote: adds it to the outing for everyone' : 'Adds it to your outing and searches from here next'}>
+              {going === 'busy' ? <ActivityIndicator color={colors.green} /> : <>
+                <Icon name="map-marker-plus-outline" size={22} color={colors.green} />
+                <Text style={ui.ghostText}>Go Here Next</Text>
+              </>}
+            </Pressable>
+          )}
           {going === 'failed' && <Text style={ui.sub}>Couldn't add it to your outing. Try again.</Text>}
+          {suggesting === 'failed' && <Text style={ui.sub}>Couldn't suggest it. Try again.</Text>}
 
           <View style={styles.card}>
             <Pressable onPress={() => setHoursOpen(!hoursOpen)} style={styles.cardRow}

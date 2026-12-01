@@ -4,6 +4,7 @@ import { supabase } from './auth';
 // An outing is also its group: the owner (user_id) shares join_code, members see it and add stops (see the
 // outing_groups migration). One live outing per person, owned or joined; stops are place IDs in the order added.
 export type Member = { user_id: string; name: string };
+export const initials = (m: Member, me?: string) => (m.user_id === me ? 'ME' : m.name.slice(0, 2).toUpperCase());
 export type Outing = {
   id: string; user_id: string; name: string; started_at: string; ended_at: string | null; join_code: string;
   stops: string[]; members: Member[];
@@ -50,6 +51,42 @@ export async function goHereNext(placeId: string) {
   const outing_id = live?.id ?? await startOuting();
   await supabase.from('outing_stops').upsert({ outing_id, place_id: placeId, added_at: new Date().toISOString() }).throwOnError();
 }
+
+// Voting on the next stop (outing_votes migration): suggestions in the live outing, most votes first, with who voted.
+// Adding a stop clears them, so "Go to" the leader is just goHereNext.
+export type Suggestion = { place_id: string; voters: string[] };
+export async function getVote(outingId: string): Promise<Suggestion[]> {
+  const { data } = await supabase.from('outing_suggestions').select('place_id, outing_votes(user_id)')
+    .eq('outing_id', outingId).order('added_at').throwOnError();
+  return data.map(s => ({ place_id: s.place_id, voters: s.outing_votes.map(v => v.user_id) }))
+    .sort((a, b) => b.voters.length - a.voters.length);
+}
+// the spot the vote settled on: more than half the group, or everyone voted and it has the most (list is most votes
+// first). Until then only the owner can add the next stop; the database checks the same (settled_votes migration).
+export function winner(list: Suggestion[], members: number) {
+  const [a, b] = list, total = list.reduce((t, s) => t + s.voters.length, 0);
+  return a && (a.voters.length * 2 > members || (total === members && a.voters.length > (b?.voters.length ?? 0))) ? a : undefined;
+}
+// your live outing's owner and group size, so a place page shows Go Here Next and/or Suggest to Group
+export async function liveGroup() {
+  const o = (await supabase.from('outings').select('user_id, outing_members(count)').is('ended_at', null).maybeSingle().throwOnError()).data;
+  return o && { owner: o.user_id, size: o.outing_members[0]?.count ?? 1 };
+}
+// from a place page; starts an outing if there isn't one, like Go Here Next. Suggesting it is your vote for it
+// (moving any vote you'd cast), even if someone else suggested it first.
+export async function suggest(placeId: string) {
+  const live = (await supabase.from('outings').select('id').is('ended_at', null).maybeSingle().throwOnError()).data;
+  const outing_id = live?.id ?? await startOuting();
+  await supabase.from('outing_suggestions').upsert({ outing_id, place_id: placeId }, { ignoreDuplicates: true }).throwOnError();
+  await vote(outing_id, placeId);
+}
+// how many spots are up for a vote in your live outing, for Explore's banner
+export const votingNow = async () => (await supabase.from('outing_suggestions').select('outings!inner(ended_at)', { count: 'exact', head: true })
+  .is('outings.ended_at', null).throwOnError()).count ?? 0;
+// placeId null takes your vote back
+export const vote = async (outingId: string, placeId: string | null) => void (await (placeId
+  ? supabase.from('outing_votes').upsert({ outing_id: outingId, place_id: placeId })
+  : supabase.from('outing_votes').delete().eq('outing_id', outingId)).throwOnError());
 
 export const stopsOf = async (outingId: string) =>
   (await supabase.from('outing_stops').select('place_id').eq('outing_id', outingId).order('added_at').throwOnError()).data.map(r => r.place_id);
