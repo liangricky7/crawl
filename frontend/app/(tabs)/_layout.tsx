@@ -1,7 +1,9 @@
-import type { ColorValue } from 'react-native';
+import { View, type ColorValue } from 'react-native';
 import { Tabs } from 'expo-router';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import { colors } from '../../src/theme';
+import { useSession } from '../../src/auth';
+import { SignIn } from '../../src/SignIn';
+import { colors, ui } from '../../src/theme';
 
 const tab = (title: string, icon: keyof typeof Icon.glyphMap) => ({
   title,
@@ -9,6 +11,10 @@ const tab = (title: string, icon: keyof typeof Icon.glyphMap) => ({
 });
 
 export default function TabsLayout() {
+  // everything needs an account (lists, outings, billed search); signing out drops back here and resets the tabs
+  const session = useSession();
+  if (session === undefined) return <View style={ui.root} />; // still reading the stored session
+  if (!session) return <SignIn />;
   return (
     <Tabs screenOptions={{
       headerShown: false,
