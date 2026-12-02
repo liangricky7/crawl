@@ -65,6 +65,7 @@ export default function Explore() {
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0); // tapping the area's error banner loads it again
 
   const [query, setQuery] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
@@ -123,14 +124,14 @@ export default function Explore() {
       } catch {
         if (!ctrl.signal.aborted) {
           setShapes([]); // don't leave the old origin's area looking current
-          setError("Couldn't load the travel area. Try again.");
+          setError("Couldn't load the travel area. Tap to try again.");
         }
       } finally {
         if (!ctrl.signal.aborted) setLoading(false);
       }
     }, 400);
     return () => { clearTimeout(t); ctrl.abort(); };
-  }, [origin?.latitude, origin?.longitude, minutes, modes.join()]);
+  }, [origin?.latitude, origin?.longitude, minutes, modes.join(), retry]);
 
   // results belong to the area + price they were searched with; searching again is a tap (it costs money).
   // The run counter drops a late response for inputs that have since changed.
@@ -148,8 +149,8 @@ export default function Explore() {
       setPlaces(next);
       setSort('closest');
       sheet.current?.snapToIndex(1);
-    } catch {
-      if (run === searchRun.current) setSearchError("Couldn't load spots. Try again.");
+    } catch (e) {
+      if (run === searchRun.current) setSearchError((e as { limit?: string }).limit || "Couldn't load spots. Try again.");
     } finally {
       setSearching(false);
     }
@@ -213,9 +214,9 @@ export default function Explore() {
       )}
 
       {error && !loading && (
-        <View style={styles.banner}>
+        <Pressable onPress={() => setRetry(r => r + 1)} disabled={!origin} style={styles.banner} accessibilityRole={origin ? 'button' : undefined}>
           <Text style={styles.bannerText}>{error}</Text>
-        </View>
+        </Pressable>
       )}
 
       {!(places && sheetIndex === 2) && (
