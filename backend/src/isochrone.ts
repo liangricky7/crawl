@@ -15,9 +15,8 @@ type Shape = { shell: LatLng[]; holes: LatLng[][] };
 export function buildTimeMapBody(origin: LatLng, minutes: number, modes: Mode[], now = new Date()) {
   // walk stays in the union even with bus: TravelTime caps walking inside a transit trip,
   // so a long walk-only reach would otherwise be cut off
-  const effective = [...new Set(modes)];
   const body: Record<string, unknown> = {
-    departure_searches: effective.map(m => ({
+    departure_searches: modes.map(m => ({
       id: m,
       coords: origin,
       departure_time: now.toISOString(),
@@ -25,7 +24,7 @@ export function buildTimeMapBody(origin: LatLng, minutes: number, modes: Mode[],
       transportation: { type: TRAVELTIME_TYPE[m] },
     })),
   };
-  if (effective.length > 1) body.unions = [{ id: 'union', search_ids: effective }];
+  if (modes.length > 1) body.unions = [{ id: 'union', search_ids: modes }];
   return body;
 }
 
@@ -49,7 +48,7 @@ export async function travelTime(path: string, body: unknown) {
 export async function fetchIsochrone(origin: LatLng, minutes: number, modes: Mode[]) {
   const body = buildTimeMapBody(origin, minutes, modes);
   const { results } = (await travelTime('time-map', body)) as { results: { search_id: string; shapes: Shape[] }[] };
-  const wanted = body.unions ? 'union' : (body.departure_searches as { id: string }[])[0].id;
+  const wanted = modes.length > 1 ? 'union' : modes[0];
   // never fall back to a single mode's shape: that would silently understate the area
   const shapes = results.find(r => r.search_id === wanted)?.shapes;
   if (!shapes) throw new Error(`TravelTime returned no '${wanted}' result`);

@@ -54,7 +54,7 @@ const trip = {
   lat: { type: 'number', minimum: -90, maximum: 90 },
   lng: { type: 'number', minimum: -180, maximum: 180 },
   minutes: { type: 'integer', minimum: 1, maximum: 120 },
-  modes: { type: 'array', minItems: 1, maxItems: 4, items: { enum: [...MODES] } },
+  modes: { type: 'array', minItems: 1, maxItems: 4, uniqueItems: true, items: { enum: [...MODES] } },
 };
 const tripBody = { type: 'object', required: Object.keys(trip), additionalProperties: false, properties: trip };
 
