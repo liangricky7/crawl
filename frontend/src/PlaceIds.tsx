@@ -39,6 +39,7 @@ export function PlaceIds({ load, remove, place, from, empty }: {
       <FlatList
         data={ids ?? []}
         keyExtractor={x => x.id}
+        windowSize={3} initialNumToRender={8} // thumbnails are billed photo calls
         contentContainerStyle={styles.body}
         ListHeaderComponent={
           <View style={{ gap: 4, marginBottom: 8 }}>
