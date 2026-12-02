@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { List, createList, deleteList, getLists, renameList } from '../../../src/lists';
 import { places } from '../../../src/format';
+import { renameOrDelete } from '../../../src/renameOrDelete';
 import { colors, ui } from '../../../src/theme';
 
 // No cover photos: lists hold place IDs only, and a photo would mean a billed Details call per list.
@@ -19,14 +20,8 @@ export default function ListsScreen() {
 
   const open = (l: List) => router.push({ pathname: '/lists/[id]', params: { id: l.id, name: l.name } });
   const newList = () => Alert.prompt('New list', undefined, name => name?.trim() && run(() => createList(name)));
-  const edit = (l: List) => Alert.alert(l.name, undefined, [
-    { text: 'Rename', onPress: () => Alert.prompt('Rename list', undefined, name => name?.trim() && run(() => renameList(l.id, name)), 'plain-text', l.name) },
-    { text: 'Delete', style: 'destructive', onPress: () => Alert.alert(`Delete "${l.name}"?`, 'Its places stay in your other lists.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => run(() => deleteList(l.id)) },
-    ]) },
-    { text: 'Cancel', style: 'cancel' },
-  ]);
+  const edit = (l: List) => renameOrDelete('list', l.name, name => run(() => renameList(l.id, name)), () => run(() => deleteList(l.id)),
+    'Its places stay in your other lists.');
 
   const saved = lists?.find(l => l.saved);
   return (
