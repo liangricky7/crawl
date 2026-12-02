@@ -61,7 +61,7 @@ export default function PlaceScreen() {
   // adds this place to the live outing (starting one if needed) and sends Explore off to search from here
   const next = () => {
     setGoing('busy');
-    goHereNext(id).then(() => {
+    goHereNext(id, inGroup ? group.id : undefined).then(() => { // solo: a fresh outing if you've ended yours
       setGoing(null);
       setNextOrigin(p.location);
       // back down Explore's stack to the map (it may be under the vote sheet), or switch to Explore from another tab
@@ -73,7 +73,7 @@ export default function PlaceScreen() {
   const toGroup = () => {
     setSuggesting('busy');
     // dismissTo reuses the vote sheet if this page was opened from it, else swaps this page for it
-    suggest(id).then(() => { setSuggesting(null); inExplore ? router.dismissTo('/vote') : router.navigate('/vote'); },
+    suggest(group!.id, id).then(() => { setSuggesting(null); inExplore ? router.dismissTo('/vote') : router.navigate('/vote'); },
       e => setSuggesting(e.message?.startsWith("You've") ? e.message : "Couldn't suggest it. Try again."));
   };
 

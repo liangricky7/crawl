@@ -49,13 +49,18 @@ export async function startOuting(): Promise<string> {
   return (await supabase.from('outings').select('id').is('ended_at', null).single().throwOnError()).data.id;
 }
 
-// the live outing, starting one if there isn't
+// the live outing, starting one if there isn't (solo Go Here Next only)
 const liveId = async () => (await supabase.from('outings').select('id').is('ended_at', null).maybeSingle().throwOnError()).data?.id ?? startOuting();
 
-// "Go Here Next": adds the place to the live outing, starting one if there isn't.
+// "Go Here Next": adds the place to the group outing the screen showed, else the live one, starting one if there isn't.
+// A group's id is checked first: if it ended meanwhile, a late tap fails instead of landing in a new solo outing
+// (members) or the past one (the owner, whom the database lets tidy past stops).
+// ponytail: check-then-insert race; an RPC requiring ended_at is null closes it if it ever matters
 // A place already in it moves to the end (went back there), so it's where the next search starts.
-export async function goHereNext(placeId: string) {
-  const outing_id = await liveId();
+export async function goHereNext(placeId: string, outingId?: string) {
+  if (outingId && !(await supabase.from('outings').select('id').eq('id', outingId).is('ended_at', null).maybeSingle().throwOnError()).data)
+    throw new Error('This outing has ended.');
+  const outing_id = outingId ?? await liveId();
   await supabase.from('outing_stops').upsert({ outing_id, place_id: placeId }).throwOnError(); // the database stamps the time
 }
 
@@ -74,15 +79,14 @@ export function winner(list: Suggestion[], members: number) {
   const [a, b] = list, total = list.reduce((t, s) => t + s.voters.length, 0);
   return a && (a.voters.length * 2 > members || (total === members && a.voters.length > (b?.voters.length ?? 0))) ? a : undefined;
 }
-// your live outing's owner and group size, so a place page shows Go Here Next and/or Suggest to Group
+// your live outing's id, owner and group size, so a place page shows Go Here Next and/or Suggest to Group
 export async function liveGroup() {
-  const o = (await supabase.from('outings').select('user_id, outing_members(count)').is('ended_at', null).maybeSingle().throwOnError()).data;
-  return o && { owner: o.user_id, size: o.outing_members[0]?.count ?? 1 };
+  const o = (await supabase.from('outings').select('id, user_id, outing_members(count)').is('ended_at', null).maybeSingle().throwOnError()).data;
+  return o && { id: o.id, owner: o.user_id, size: o.outing_members[0]?.count ?? 1 };
 }
-// from a place page; starts an outing if there isn't one, like Go Here Next. Suggesting it is your vote for it
+// from a place page, to the group outing it showed (never starts one). Suggesting it is your vote for it
 // (moving any vote you'd cast), even if someone else suggested it first.
-export async function suggest(placeId: string) {
-  const outing_id = await liveId();
+export async function suggest(outing_id: string, placeId: string) {
   const { error } = await supabase.from('outing_suggestions').upsert({ outing_id, place_id: placeId }, { ignoreDuplicates: true });
   if (error?.code === '23514') throw new Error("You've suggested 3 spots this round. Vote for one instead.");
   if (error) throw error;
