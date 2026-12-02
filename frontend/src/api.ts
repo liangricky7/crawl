@@ -47,7 +47,8 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
-    if (!res.ok) throw new Error(`${path} ${res.status}`);
+    // a 429's message is for people ("Daily search limit reached. Try again tomorrow.", "retry in 1 hour")
+    if (!res.ok) throw Object.assign(new Error(`${path} ${res.status}`), { limit: res.status === 429 && (await res.json()).message });
     return await res.json();
   } finally {
     clearTimeout(timer);
