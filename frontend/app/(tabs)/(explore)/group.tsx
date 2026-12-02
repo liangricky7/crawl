@@ -147,7 +147,13 @@ function Join() {
             if (scanned.current) return;
             scanned.current = true;
             setScanning(false);
-            join(data);
+            // a QR could come from anyone, so say which outing before joining it
+            const c = findCode(data);
+            if (!c) return setNote("That QR code isn't a Crawl join code.");
+            Alert.alert(`Join outing ${c}?`, "You'll see its stops and vote with its group.", [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Join', onPress: () => join(c) },
+            ]);
           }} />
       ) : (
         <Pressable onPress={scan} disabled={busy} style={[ui.cta, styles.row, busy && styles.off]} accessibilityRole="button">
