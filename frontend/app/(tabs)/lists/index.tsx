@@ -44,27 +44,27 @@ export default function ListsScreen() {
         <Pressable onPress={() => open(saved)} style={styles.savedCard} accessibilityRole="button">
           <Icon name="bookmark" size={32} color={colors.green} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.h2}>Saved</Text>
+            <Text style={ui.h2}>Saved</Text>
             <Text style={ui.sub}>{places(saved.count)}</Text>
           </View>
           <Icon name="chevron-right" size={26} color={colors.muted} />
         </Pressable>
       )}
 
-      {lists && <Text style={styles.section}>Your Lists</Text>}
+      {lists && <Text style={ui.section}>Your Lists</Text>}
       <View style={styles.grid}>
         {lists?.filter(l => !l.saved).map(l => (
           <Pressable key={l.id} onPress={() => open(l)} onLongPress={() => edit(l)} style={styles.card}
             accessibilityRole="button" accessibilityHint="Long-press to rename or delete">
             <Icon name="format-list-bulleted" size={28} color={colors.green} />
-            <Text style={styles.name} numberOfLines={2}>{l.name}</Text>
+            <Text style={ui.name} numberOfLines={2}>{l.name}</Text>
             <Text style={ui.sub}>{places(l.count)}</Text>
           </Pressable>
         ))}
         {lists && (
           <Pressable onPress={newList} style={[styles.card, styles.newCard]} accessibilityRole="button">
             <Icon name="plus" size={26} color={colors.ink} />
-            <Text style={styles.name}>New List</Text>
+            <Text style={ui.name}>New List</Text>
           </Pressable>
         )}
       </View>
@@ -75,8 +75,6 @@ export default function ListsScreen() {
 const styles = StyleSheet.create({
   body: { padding: 20, gap: 16 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  h2: { fontSize: 22, fontWeight: '700', color: colors.ink },
-  section: { fontSize: 17, fontWeight: '600', color: colors.muted, marginTop: 8 },
   round: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.hairline, alignItems: 'center', justifyContent: 'center' },
   savedCard: {
     flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18,
@@ -88,5 +86,4 @@ const styles = StyleSheet.create({
     borderRadius: 16, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
   },
   newCard: { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', borderColor: colors.muted, backgroundColor: 'transparent' },
-  name: { fontSize: 17, fontWeight: '700', color: colors.ink },
 });

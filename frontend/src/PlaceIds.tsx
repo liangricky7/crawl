@@ -60,7 +60,7 @@ export function PlaceIds({ load, remove, place, from, empty }: {
               <Pressable onPress={() => open(item)} onLongPress={onLongPress} style={row.row} accessibilityRole="button">
                 <View style={[row.thumb, styles.center]}><Icon name="map-marker-outline" size={26} color={colors.muted} /></View>
                 <View style={{ flex: 1 }}>
-                  <Text style={row.name}>Saved place</Text>
+                  <Text style={ui.name}>Saved place</Text>
                   <Text style={row.meta}>Tap to load</Text>
                   {note && <Text style={row.meta}>{note}</Text>}
                 </View>

@@ -9,7 +9,7 @@ import { useSession } from '../../../src/auth';
 import { Outing, findCode, initials, getLiveOuting, joinOuting, removeMember, startOuting } from '../../../src/outings';
 import { Sheet } from '../../../src/Sheet';
 import { usePoll } from '../../../src/usePoll';
-import { colors, ui } from '../../../src/theme';
+import { Or, colors, ui } from '../../../src/theme';
 
 // The Group sheet from Explore (docs/design/Group-Invite, Group-Join): invite friends into your live outing (share
 // sheet, QR, code), or join a friend's.
@@ -21,7 +21,7 @@ export default function GroupSheet() {
         {(['invite', 'join'] as const).map(t => (
           <Pressable key={t} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabOn]} accessibilityRole="tab"
             accessibilityState={{ selected: tab === t }}>
-            <Text style={[styles.tabText, tab !== t && { color: colors.muted }]}>{t === 'invite' ? 'Invite friends' : 'Join a group'}</Text>
+            <Text style={[ui.name, tab !== t && { color: colors.muted }]}>{t === 'invite' ? 'Invite friends' : 'Join a group'}</Text>
           </Pressable>
         ))}
       </View>
@@ -29,11 +29,6 @@ export default function GroupSheet() {
     </Sheet>
   );
 }
-
-// "—— or share a join code ——"
-const Or = ({ text }: { text: string }) => (
-  <View style={styles.or}><View style={styles.line} /><Text style={ui.sub}>{text}</Text><View style={styles.line} /></View>
-);
 
 function Invite() {
   const me = useSession()?.user.id;
@@ -73,7 +68,7 @@ function Invite() {
             <Text style={styles.code}>{live.join_code}</Text>
             <Icon name={copied ? 'check' : 'content-copy'} size={22} color={colors.ink} />
           </Pressable>
-          <Text style={styles.small}>This code expires after the outing ends.</Text>
+          <Text style={ui.small}>This code expires after the outing ends.</Text>
         </View>
       </View>
       <View style={styles.row}>
@@ -134,7 +129,7 @@ function Join() {
       <View style={{ gap: 8 }}>
         <TextInput value={code} onChangeText={setCode} placeholder="Enter a join code" placeholderTextColor={colors.muted}
           autoCapitalize="characters" autoCorrect={false} onSubmitEditing={() => join(code)} style={styles.input} />
-        <Text style={styles.small}>Type your join code provided by a friend, like ABCD-1234</Text>
+        <Text style={ui.small}>Type your join code provided by a friend, like ABCD-1234</Text>
       </View>
       <Pressable onPress={() => join(code)} disabled={off} accessibilityRole="button" style={[ui.cta, off && styles.off]}>
         {busy ? <ActivityIndicator color={colors.cream} /> : <Text style={ui.ctaText}>Join Group</Text>}
@@ -170,15 +165,11 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', padding: 5, borderRadius: 18, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.hairline },
   tab: { flex: 1, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: colors.white },
-  tabText: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  or: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  line: { flex: 1, height: 1, backgroundColor: colors.hairline },
   codeBox: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingHorizontal: 16,
     borderRadius: 16, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.white,
   },
   code: { fontSize: 24, fontWeight: '700', color: colors.ink, letterSpacing: 1 },
-  small: { fontSize: 13, color: colors.muted },
   avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.hairline, alignItems: 'center', justifyContent: 'center' },
   seat: { backgroundColor: 'transparent', borderWidth: 2, borderStyle: 'dashed', borderColor: colors.hairline },
   input: {

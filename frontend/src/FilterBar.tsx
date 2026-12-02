@@ -44,12 +44,12 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
           <View style={styles.origin}>
             <Icon name="map-marker-outline" size={22} color={colors.ink} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.small}>Starting from</Text>
-              <Text style={styles.bold}>{originIsPin ? 'Dropped pin' : 'Current location'}</Text>
+              <Text style={ui.small}>Starting from</Text>
+              <Text style={ui.bold}>{originIsPin ? 'Dropped pin' : 'Current location'}</Text>
             </View>
             {originIsPin && onUseMyLocation
-              ? <Pressable onPress={onUseMyLocation} hitSlop={8}><Text style={styles.bold}>Use mine</Text></Pressable>
-              : <Text style={styles.small}>Long-press map{'\n'}to change</Text>}
+              ? <Pressable onPress={onUseMyLocation} hitSlop={8}><Text style={ui.bold}>Use mine</Text></Pressable>
+              : <Text style={ui.small}>Long-press map{'\n'}to change</Text>}
           </View>
           <ModePicker modes={modes} onModes={onModes} />
         </Card>
@@ -59,13 +59,13 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
         <Card title="How far" subtitle="Travel time" onDone={() => setOpen(null)}>
           <View style={styles.stepper}>
             <StepBtn icon="minus" onPress={() => onMinutes(Math.max(5, minutes - 5))} label="Less time" />
-            <Text style={styles.big}>{minutes} <Text style={styles.unit}>min</Text></Text>
+            <Text style={ui.h1}>{minutes} <Text style={styles.unit}>min</Text></Text>
             <StepBtn icon="plus" onPress={() => onMinutes(Math.min(120, minutes + 5))} label="More time" />
           </View>
           <View style={styles.presets}>
             {PRESETS.map(p => (
               <Pressable key={p} onPress={() => onMinutes(p)} style={[styles.preset, p === minutes && ui.on]}>
-                <Text style={[styles.bold, p === minutes && { color: colors.cream }]}>{p}</Text>
+                <Text style={[ui.bold, p === minutes && { color: colors.cream }]}>{p}</Text>
               </Pressable>
             ))}
           </View>
@@ -86,15 +86,15 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
         <Pill active={open === 'modes'} onPress={() => toggle('modes')} label="Travel modes">
           {/* 3+ icons push the recenter button off narrow screens */}
           {modes.length > 2
-            ? <Text style={[styles.bold, open === 'modes' && { color: colors.cream }]}>{modes.length} modes</Text>
+            ? <Text style={[ui.bold, open === 'modes' && { color: colors.cream }]}>{modes.length} modes</Text>
             : modes.map(m => <Icon key={m} name={MODE_META[m].icon} size={22} color={open === 'modes' ? colors.cream : colors.ink} />)}
         </Pill>
         <Pill active={open === 'time'} onPress={() => toggle('time')} label="Travel time">
           <Icon name="clock-outline" size={22} color={open === 'time' ? colors.cream : colors.ink} />
-          <Text style={[styles.bold, open === 'time' && { color: colors.cream }]}>{minutes} min</Text>
+          <Text style={[ui.bold, open === 'time' && { color: colors.cream }]}>{minutes} min</Text>
         </Pill>
         <Pill active={open === 'price'} onPress={() => toggle('price')} label="Price">
-          <Text style={[styles.bold, open === 'price' && { color: colors.cream }]}>
+          <Text style={[ui.bold, open === 'price' && { color: colors.cream }]}>
             {prices.length ? prices.map(l => '$'.repeat(l)).join(' ') : '$'}
           </Text>
         </Pill>
@@ -121,10 +121,10 @@ function PriceRow({ sign, label, sub, on, onPress }: { sign: string; label: stri
   return (
     <Pressable onPress={onPress} style={[styles.priceRow, on && styles.modeBtnOn]}
       accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-      <Text style={[styles.bold, { width: 48 }]}>{sign}</Text>
+      <Text style={[ui.bold, { width: 48 }]}>{sign}</Text>
       <View style={{ flex: 1 }}>
-        <Text style={styles.bold}>{label}</Text>
-        <Text style={styles.small}>{sub}</Text>
+        <Text style={ui.bold}>{label}</Text>
+        <Text style={ui.small}>{sub}</Text>
       </View>
       <Check on={on} />
     </Pressable>
@@ -145,7 +145,7 @@ export function ModePicker({ modes, onModes }: { modes: Mode[]; onModes: (m: Mod
           <Pressable key={m} onPress={() => toggle(m)} style={[styles.modeBtn, on && styles.modeBtnOn]}
             accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
             <Icon name={MODE_META[m].icon} size={24} color={colors.ink} />
-            <Text style={[styles.bold, { flex: 1 }]}>{MODE_META[m].label}</Text>
+            <Text style={[ui.bold, { flex: 1 }]}>{MODE_META[m].label}</Text>
             <Check on={on} />
           </Pressable>
         );
@@ -163,10 +163,10 @@ function Card({ title, subtitle, onDone, children }: { title: string; subtitle?:
     <View style={styles.card}>
       <View style={styles.cardHead}>
         <View>
-          <Text style={styles.title}>{title}</Text>
-          {subtitle && <Text style={styles.small}>{subtitle}</Text>}
+          <Text style={ui.title}>{title}</Text>
+          {subtitle && <Text style={ui.small}>{subtitle}</Text>}
         </View>
-        <Pressable onPress={onDone} hitSlop={8}><Text style={styles.bold}>Done</Text></Pressable>
+        <Pressable onPress={onDone} hitSlop={8}><Text style={ui.bold}>Done</Text></Pressable>
       </View>
       {children}
     </View>
@@ -194,9 +194,6 @@ const styles = StyleSheet.create({
   },
   card: { backgroundColor: colors.cream, borderRadius: 20, padding: 18, gap: 14, ...shadow },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  title: { fontSize: 20, fontWeight: '700', color: colors.ink },
-  small: { fontSize: 13, color: colors.muted },
-  bold: { fontSize: 16, fontWeight: '600', color: colors.ink },
   origin: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: 12, padding: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   modeBtn: {
@@ -211,7 +208,6 @@ const styles = StyleSheet.create({
   check: { width: 24, height: 24, borderRadius: 6, borderWidth: 1.5, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.white, borderRadius: 14, padding: 8 },
   stepBtn: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cream },
-  big: { fontSize: 34, fontWeight: '700', color: colors.ink },
   unit: { fontSize: 18, fontWeight: '400' },
   presets: { flexDirection: 'row', gap: 8 },
   preset: { flex: 1, height: 40, borderRadius: 10, borderWidth: 1, borderColor: colors.hairline, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },

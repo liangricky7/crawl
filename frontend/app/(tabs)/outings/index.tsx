@@ -65,10 +65,10 @@ export default function OutingsScreen() {
       {error && <Text style={ui.sub}>{error}</Text>}
       {!outings && !error && <ActivityIndicator color={colors.green} />}
 
-      {outings && <Text style={styles.section}>Now</Text>}
+      {outings && <Text style={ui.section}>Now</Text>}
       {outings && !live && (
         <View style={[styles.card, styles.empty]}>
-          <Text style={styles.h2}>No outing right now</Text>
+          <Text style={ui.h2}>No outing right now</Text>
           <Pressable onPress={() => run(startOuting)} style={[ui.cta, { paddingHorizontal: 28 }]} accessibilityRole="button">
             <Text style={ui.ctaText}>Start an Outing</Text>
           </Pressable>
@@ -78,7 +78,7 @@ export default function OutingsScreen() {
         <Pressable onPress={() => open(live)} onLongPress={() => edit(live)} style={[styles.card, styles.live]}
           accessibilityRole="button" accessibilityHint={mine(live) ? 'Long-press to rename or delete' : 'Long-press to leave'}>
           <View>
-            <Text style={styles.h2}>{live.name}</Text>
+            <Text style={ui.h2}>{live.name}</Text>
             <Text style={ui.sub}>Started {new Date(live.started_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}{others(live, me)}</Text>
           </View>
           {live.stops.length === 0 && <Text style={ui.sub}>Find a spot in Explore and tap Go Here Next on its page. Invite friends from Group on the map.</Text>}
@@ -107,11 +107,11 @@ export default function OutingsScreen() {
         </Pressable>
       )}
 
-      {past.length > 0 && <Text style={styles.section}>Past</Text>}
+      {past.length > 0 && <Text style={ui.section}>Past</Text>}
       {past.map(o => (
         <Pressable key={o.id} onPress={() => open(o)} onLongPress={() => edit(o)} style={[styles.card, { gap: 4 }]}
           accessibilityRole="button" accessibilityHint={mine(o) ? 'Long-press to rename or delete' : 'Long-press to leave'}>
-          <Text style={styles.name}>{o.name}</Text>
+          <Text style={ui.name}>{o.name}</Text>
           <Text style={ui.sub}>
             {new Date(o.started_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, {places(o.stops.length)}{others(o, me)}
           </Text>
@@ -126,9 +126,6 @@ export default function OutingsScreen() {
 
 const styles = StyleSheet.create({
   body: { padding: 20, gap: 12 },
-  section: { fontSize: 17, fontWeight: '600', color: colors.muted, marginTop: 8 },
-  h2: { fontSize: 22, fontWeight: '700', color: colors.ink },
-  name: { fontSize: 17, fontWeight: '700', color: colors.ink },
   card: { padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white },
   empty: { alignItems: 'center', gap: 14, borderStyle: 'dashed', borderColor: colors.muted, backgroundColor: 'transparent', paddingVertical: 28 },
   live: { gap: 12, borderWidth: 2, borderColor: colors.ink },
