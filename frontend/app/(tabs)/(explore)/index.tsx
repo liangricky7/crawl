@@ -270,7 +270,8 @@ export default function Explore() {
                 <Text style={ui.sub}>Open now, within {minutes} min by {modeWords}</Text>
                 <View style={styles.chips}>
                   {SORTS.map(s => (
-                    <Pressable key={s.id} onPress={() => setSort(s.id)} style={[styles.chip, sort === s.id && ui.on]}>
+                    <Pressable key={s.id} onPress={() => setSort(s.id)} style={[styles.chip, sort === s.id && ui.on]}
+                      accessibilityRole="button" accessibilityState={{ selected: sort === s.id }}>
                       <Text style={[styles.chipText, sort === s.id && { color: colors.cream }]}>{s.label}</Text>
                     </Pressable>
                   ))}
@@ -328,7 +329,7 @@ export default function Explore() {
               )}
               {searchError && <Text style={ui.sub}>{searchError}</Text>}
               <Pressable onPress={search} disabled={!origin || searching} style={[ui.cta, !origin && { opacity: 0.5 }]}
-                accessibilityRole="button">
+                accessibilityRole="button" accessibilityLabel={searching ? 'Searching' : undefined}>
                 {searching ? <ActivityIndicator color={colors.cream} /> : <Text style={ui.ctaText}>Show All Spots</Text>}
               </Pressable>
             </Animated.View>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import type { Mode } from './api';
+import { names } from './format';
 import { colors, shadow, ui } from './theme';
 
 export const MODE_META: Record<Mode, { label: string; icon: keyof typeof Icon.glyphMap }> = {
@@ -83,17 +84,17 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
       )}
 
       <View style={styles.row}>
-        <Pill active={open === 'modes'} onPress={() => toggle('modes')} label="Travel modes">
+        <Pill active={open === 'modes'} onPress={() => toggle('modes')} label="Travel modes" value={names(modes.map(m => MODE_META[m].label))}>
           {/* 3+ icons push the recenter button off narrow screens */}
           {modes.length > 2
             ? <Text style={[ui.bold, open === 'modes' && { color: colors.cream }]}>{modes.length} modes</Text>
             : modes.map(m => <Icon key={m} name={MODE_META[m].icon} size={22} color={open === 'modes' ? colors.cream : colors.ink} />)}
         </Pill>
-        <Pill active={open === 'time'} onPress={() => toggle('time')} label="Travel time">
+        <Pill active={open === 'time'} onPress={() => toggle('time')} label="Travel time" value={`${minutes} minutes`}>
           <Icon name="clock-outline" size={22} color={open === 'time' ? colors.cream : colors.ink} />
           <Text style={[ui.bold, open === 'time' && { color: colors.cream }]}>{minutes} min</Text>
         </Pill>
-        <Pill active={open === 'price'} onPress={() => toggle('price')} label="Price">
+        <Pill active={open === 'price'} onPress={() => toggle('price')} label="Price" value={prices.length ? names(prices.map(l => '$'.repeat(l))) : 'Any'}>
           <Text style={[ui.bold, open === 'price' && { color: colors.cream }]}>
             {prices.length ? prices.map(l => '$'.repeat(l)).join(' ') : '$'}
           </Text>
@@ -108,9 +109,13 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
   );
 }
 
-function Pill({ active, onPress, label, children }: { active: boolean; onPress: () => void; label: string; children: React.ReactNode }) {
+// the label replaces the children for VoiceOver, so value says what's picked
+function Pill({ active, onPress, label, value, children }: {
+  active: boolean; onPress: () => void; label: string; value: string; children: React.ReactNode;
+}) {
   return (
-    <Pressable onPress={onPress} style={[styles.pill, active && ui.on]} accessibilityLabel={label} accessibilityRole="button">
+    <Pressable onPress={onPress} style={[styles.pill, active && ui.on]} accessibilityLabel={label} accessibilityValue={{ text: value }}
+      accessibilityRole="button" accessibilityState={{ expanded: active }}>
       {children}
       <Icon name={active ? 'chevron-down' : 'chevron-up'} size={20} color={active ? colors.cream : colors.ink} />
     </Pressable>
@@ -175,7 +180,7 @@ function Card({ title, subtitle, onDone, children }: { title: string; subtitle?:
 
 function StepBtn({ icon, onPress, label }: { icon: 'minus' | 'plus'; onPress: () => void; label: string }) {
   return (
-    <Pressable onPress={onPress} style={styles.stepBtn} accessibilityLabel={label}>
+    <Pressable onPress={onPress} style={styles.stepBtn} accessibilityLabel={label} accessibilityRole="button">
       <Icon name={icon} size={26} color={colors.ink} />
     </Pressable>
   );
