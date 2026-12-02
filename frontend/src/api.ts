@@ -29,6 +29,12 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL ?? `http://${devHost}:3000`;
 export const placeCache = new Map<string, Place>();
 
 const auth = () => (token ? { Authorization: `Bearer ${token}` } : undefined);
+// for calls: getSession refreshes an expired token first (after a long background, `token` can be stale until the
+// auto-refresh catches up, and the first call would get a 401). <Image> headers can't wait, so photos keep auth().
+const freshAuth = async () => {
+  const t = (await supabase.auth.getSession()).data.session?.access_token;
+  return t ? { Authorization: `Bearer ${t}` } : undefined;
+};
 
 // an <Image> source; photos need sign-in like search
 export const photo = (name: string, w: number) =>
@@ -43,7 +49,7 @@ async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promi
   try {
     const res = await fetch(`${API_URL}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...auth() },
+      headers: { 'Content-Type': 'application/json', ...(await freshAuth()) },
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
@@ -89,7 +95,7 @@ export async function searchPlaces(origin: LatLng, minutes: number, modes: Mode[
 // Calls already in flight are shared, so a double tap pays once. A failure carries the HTTP status (404 = Google dropped it).
 const fetching = new Map<string, Promise<Place>>();
 export function fetchPlace(id: string): Promise<Place> {
-  const run = fetching.get(id) ?? fetch(`${API_URL}/places/${encodeURIComponent(id)}`, { headers: auth() })
+  const run = fetching.get(id) ?? freshAuth().then(headers => fetch(`${API_URL}/places/${encodeURIComponent(id)}`, { headers }))
     .then(async res => {
       if (!res.ok) throw Object.assign(new Error(`/places/${id} ${res.status}`), { status: res.status });
       const p: Place = await res.json();
