@@ -23,7 +23,7 @@ export const deleteList = async (id: string) => void (await supabase.from('lists
 
 // place IDs only (Google's terms), newest first
 export const listPlaces = async (listId: string) =>
-  (await supabase.from('list_places').select('place_id').eq('list_id', listId).order('added_at', { ascending: false }).throwOnError()).data.map(r => r.place_id);
+  (await supabase.from('list_places').select('place_id').eq('list_id', listId).order('added_at', { ascending: false }).throwOnError()).data.map(r => ({ id: r.place_id }));
 // which of my lists already hold this place
 export const listsWith = async (placeId: string) =>
   new Set((await supabase.from('list_places').select('list_id').eq('place_id', placeId).throwOnError()).data.map(r => r.list_id));

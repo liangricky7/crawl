@@ -5,7 +5,9 @@ import { fastest, metaPrefix, openLabel } from './format';
 import { colors } from './theme';
 
 // a place in Explore's results or a list; badge = Explore's numbered pin
-export function PlaceRow({ p, badge, onPress, onLongPress }: { p: Place; badge?: React.ReactNode; onPress: () => void; onLongPress?: () => void }) {
+export function PlaceRow({ p, badge, note, onPress, onLongPress }: {
+  p: Place; badge?: React.ReactNode; note?: string; onPress: () => void; onLongPress?: () => void;
+}) {
   const f = fastest(p);
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} style={row.row} accessibilityRole="button">
@@ -18,6 +20,7 @@ export function PlaceRow({ p, badge, onPress, onLongPress }: { p: Place; badge?:
       <View style={{ flex: 1 }}>
         <Text style={row.name} numberOfLines={1}>{p.name}</Text>
         <Text style={row.meta} numberOfLines={2}>{metaPrefix(p)}<Text style={row.metaBold}>{openLabel(p)}</Text></Text>
+        {note && <Text style={row.meta}>{note}</Text>}
       </View>
       {f && (
         <View style={{ alignItems: 'flex-end' }}>

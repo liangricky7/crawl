@@ -25,7 +25,7 @@ export default function PlaceScreen() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [going, setGoing] = useState<'busy' | 'failed' | null>(null);
-  const [suggesting, setSuggesting] = useState<'busy' | 'failed' | null>(null);
+  const [suggesting, setSuggesting] = useState<string | null>(null); // 'busy', or why it failed
   // solo: Go Here Next. In a group the vote picks the next stop: members suggest, the owner can do both (their call)
   const me = useSession()?.user.id;
   const [group, setGroup] = useState<Awaited<ReturnType<typeof liveGroup>>>(); // undefined while loading: no buttons yet
@@ -74,7 +74,7 @@ export default function PlaceScreen() {
     setSuggesting('busy');
     // dismissTo reuses the vote sheet if this page was opened from it, else swaps this page for it
     suggest(id).then(() => { setSuggesting(null); inExplore ? router.dismissTo('/vote') : router.navigate('/vote'); },
-      () => setSuggesting('failed'));
+      e => setSuggesting(e.message?.startsWith("You've") ? e.message : "Couldn't suggest it. Try again."));
   };
 
   return (
@@ -140,7 +140,7 @@ export default function PlaceScreen() {
             </Pressable>
           )}
           {going === 'failed' && <Text style={ui.sub}>Couldn't add it to your outing. Try again.</Text>}
-          {suggesting === 'failed' && <Text style={ui.sub}>Couldn't suggest it. Try again.</Text>}
+          {suggesting && suggesting !== 'busy' && <Text style={ui.sub}>{suggesting}</Text>}
 
           <View style={styles.card}>
             <Pressable onPress={() => setHoursOpen(!hoursOpen)} style={styles.cardRow}
