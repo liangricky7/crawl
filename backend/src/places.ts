@@ -143,7 +143,7 @@ export function timeFilterBody(origin: Point, places: Located[], minutes: number
       { id: 'origin', coords: { lat: origin.latitude, lng: origin.longitude } },
       ...places.map(p => ({ id: p.id, coords: { lat: p.location.latitude, lng: p.location.longitude } })),
     ],
-    departure_searches: [...new Set(modes)].map(m => ({
+    departure_searches: modes.map(m => ({
       id: m,
       departure_location_id: 'origin',
       arrival_location_ids: places.map(p => p.id),

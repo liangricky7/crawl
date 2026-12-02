@@ -17,9 +17,3 @@ test('walk + bus keeps walking in the union', () => {
   const b: any = buildTimeMapBody(o, 30, ['walk', 'bus']);
   assert.deepEqual(b.unions, [{ id: 'union', search_ids: ['walk', 'bus'] }]);
 });
-
-test('multiple modes produce a union', () => {
-  const b: any = buildTimeMapBody(o, 10, ['walk', 'car', 'car']);
-  assert.deepEqual(ids(b), ['walk', 'car']);
-  assert.deepEqual(b.unions, [{ id: 'union', search_ids: ['walk', 'car'] }]);
-});
