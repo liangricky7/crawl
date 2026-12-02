@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import type { LatLng } from 'react-native-maps';
-import { Area, covers, inArea } from './geo';
-import { token } from './auth';
+import type { Area } from './geo';
+import { supabase, token } from './auth';
 
 export type Mode = 'walk' | 'bike' | 'bus' | 'car';
 export type Shape = Area[number];
@@ -62,32 +62,22 @@ export async function fetchIsochrone(origin: LatLng, minutes: number, modes: Mod
 }
 
 type Opts = { query?: string; categories?: Category[]; prices?: number[] };
-// Session cache of past searches (gone on app reload). A search whose area fits inside an earlier one with the
-// same filters reuses those places and only asks for fresh travel minutes, so no Google call.
-const searches: { key: string; area: Shape[]; places: Place[] }[] = [];
+// Session cache of past searches. Only the exact same area (same start, time and modes) with the same filters
+// reuses one, for 15 minutes: an area inside a bigger one looked "covered", but a search only gets Google's top
+// 20 per tile, so a dense smaller area showed a handful of spots where dozens are open.
+const searches: { key: string; area: Shape[]; places: Place[]; at: number }[] = [];
 const keyOf = (o: Opts) => JSON.stringify([o.query?.trim().toLowerCase() ?? '', [...(o.categories ?? [])].sort(), [...(o.prices ?? [])].sort()]);
-
-async function cached(origin: LatLng, minutes: number, modes: Mode[], area: Shape[] | null, key: string) {
-  const hit = area?.length && searches.find(e => e.key === key && covers(e.area, area));
-  if (!hit) return null;
-  const now = new Date().toISOString();
-  const inside = hit.places.filter(p => inArea(p.location, area) && (!p.closesAt || p.closesAt > now));
-  if (!inside.length) return [];
-  const { minutes: times } = await post<{ minutes: Record<string, Place['minutes']> }>('/places/times', {
-    ...trip(origin, minutes, modes),
-    places: inside.map(p => ({ id: p.id, lat: p.location.latitude, lng: p.location.longitude })),
-  });
-  const best = (p: Place) => Math.min(...Object.values(p.minutes));
-  return inside.filter(p => times[p.id]).map(p => ({ ...p, minutes: times[p.id] })).sort((a, b) => best(a) - best(b));
-}
+supabase.auth.onAuthStateChange(e => { if (e === 'SIGNED_OUT') { placeCache.clear(); searches.length = 0; } }); // next account starts fresh
 
 // area = the reachable area on screen for these inputs, or null if it isn't loaded yet (skips the cache)
 export async function searchPlaces(origin: LatLng, minutes: number, modes: Mode[], area: Shape[] | null, opts: Opts) {
   const key = keyOf(opts);
-  let places = await cached(origin, minutes, modes, area, key);
+  const now = new Date().toISOString();
+  const hit = area && searches.findLast(e => e.key === key && e.area === area && Date.now() - e.at < 15 * 60_000);
+  let places = hit && hit.places.filter(p => !p.closesAt || p.closesAt > now); // minus any that closed since
   if (!places) {
     places = (await post<{ places: Place[] }>('/places/search', { ...trip(origin, minutes, modes), ...opts })).places;
-    if (area?.length) searches.push({ key, area, places });
+    if (area?.length) searches.push({ key, area, places, at: Date.now() });
   }
   // older places stay for My Lists, minus travel minutes, which were from another origin
   for (const [id, p] of placeCache) placeCache.set(id, { ...p, minutes: {} });

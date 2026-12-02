@@ -179,8 +179,8 @@ export async function searchPlaces(origin: Point, minutes: number, modes: Mode[]
   }
 }
 
-// Fills in exact minutes per mode, fastest first. Also serves the app's session cache (/places/times).
-export async function withMinutes<T extends Located>(origin: Point, places: T[], minutes: number, modes: Mode[]): Promise<T[]> {
+// Fills in exact minutes per mode, fastest first.
+async function withMinutes(origin: Point, places: Place[], minutes: number, modes: Mode[]): Promise<Place[]> {
   if (!places.length) return [];
   const { results } = await travelTime('time-filter', timeFilterBody(origin, places, minutes, modes));
   const found = new Map(places.map(p => [p.id, p]));
@@ -190,7 +190,7 @@ export async function withMinutes<T extends Located>(origin: Point, places: T[],
       if (p) p.minutes[r.search_id] = Math.round(l.properties[0].travel_time / 60);
     }
   }
-  const fastest = (p: T) => Math.min(...Object.values(p.minutes));
+  const fastest = (p: Place) => Math.min(...Object.values(p.minutes));
   // unreachable by every mode = only "inside" because the polygon is approximate; drop it
   return places.filter(p => Object.keys(p.minutes).length).sort((a, b) => fastest(a) - fastest(b));
 }
