@@ -40,6 +40,7 @@ export async function travelTime(path: string, body: unknown) {
       'X-Api-Key': process.env.TRAVELTIME_API_KEY!,
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`TravelTime ${path} ${res.status}: ${await res.text()}`);
   return res.json() as Promise<any>;

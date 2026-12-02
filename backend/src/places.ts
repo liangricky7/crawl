@@ -77,13 +77,23 @@ export function textSearchBody(rect: Rect, { query, category, prices }: { query?
   };
 }
 
+// Every call here is billed, so all users together get GOOGLE_DAILY_CAP a day (default 300): a bug or a leaked
+// account can't run up the bill. ponytail: in-memory, resets on restart; set Cloud Console quotas as the hard stop.
+const cap = Number(process.env.GOOGLE_DAILY_CAP ?? 300);
+let today = '', calls = 0;
+
 async function google(path: string, init: RequestInit = {}): Promise<any> {
+  const day = new Date().toDateString();
+  if (day !== today) [today, calls] = [day, 0];
+  if (++calls > cap) throw Object.assign(new Error('Daily search limit reached. Try again tomorrow.'), { statusCode: 429 });
   const res = await fetch(`https://places.googleapis.com/v1/${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': process.env.GOOGLE_PLACES_API_KEY!, ...init.headers },
+    signal: AbortSignal.timeout(10_000),
   });
-  // a 404 (e.g. a saved place ID Google has retired) passes through to the app; anything else is a 502
-  if (!res.ok) throw Object.assign(new Error(`Places ${path.split('?')[0]} ${res.status}: ${await res.text()}`), { statusCode: res.status === 404 ? 404 : undefined });
+  // a 404 (e.g. a saved place ID Google has retired) passes through to the app, without Google's text; anything else is a 502
+  if (res.status === 404) throw Object.assign(new Error('Place not found'), { statusCode: 404 });
+  if (!res.ok) throw new Error(`Places ${path.split('?')[0]} ${res.status}: ${await res.text()}`);
   return res.json();
 }
 
@@ -91,8 +101,11 @@ const textSearch = async (body: unknown): Promise<any[]> =>
   (await google('places:searchText', { method: 'POST', headers: { 'X-Goog-FieldMask': FIELD_MASK }, body: JSON.stringify(body) })).places ?? [];
 
 // Photo bytes come from Google's CDN; we only resolve the keyless URL so the API key never reaches the app.
-export const photoUrl = async (name: string, width: number): Promise<string> =>
-  (await google(`${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`)).photoUri;
+export async function photoUrl(name: string, width: number): Promise<string> {
+  const { photoUri } = await google(`${name}/media?maxWidthPx=${width}&skipHttpRedirect=true`);
+  if (!photoUri) throw new Error(`Places photo ${name}: no photoUri`);
+  return photoUri;
+}
 
 // One place by ID, for saved places that aren't in this session's search results.
 // Same fields as search, so Place Details Enterprise (~$20/1000, 1000 free/month); the app calls it only on tap.
@@ -154,20 +167,22 @@ export async function searchPlaces(origin: Point, minutes: number, modes: Mode[]
   // v3 investigates a better scan (split dense tiles, paging).
   const cats = opts.categories?.length ? opts.categories : [undefined];
   const bodies = tiles(area, 2).flatMap(rect => cats.map(category => textSearchBody(rect, { ...opts, category })));
-  (await Promise.all(bodies.map(textSearch))).forEach(keep);
-  return withMinutes(origin, [...found.values()], minutes, modes);
+  // one failed tile keeps the others' results (already billed); all failing is an error
+  const settled = await Promise.allSettled(bodies.map(textSearch));
+  if (settled.length && settled.every(r => r.status === 'rejected')) throw settled[0].reason;
+  settled.forEach(r => r.status === 'fulfilled' && keep(r.value));
+  try {
+    return await withMinutes(origin, [...found.values()], minutes, modes);
+  } catch (err) {
+    console.error(err);
+    return [...found.values()]; // Google already billed these; show them without minutes rather than fail
+  }
 }
 
 // Fills in exact minutes per mode, fastest first. Also serves the app's session cache (/places/times).
 export async function withMinutes<T extends Located>(origin: Point, places: T[], minutes: number, modes: Mode[]): Promise<T[]> {
   if (!places.length) return [];
-  let results;
-  try {
-    ({ results } = await travelTime('time-filter', timeFilterBody(origin, places, minutes, modes)));
-  } catch (err) {
-    console.error(err);
-    return places; // Google already billed these; show them without minutes rather than fail
-  }
+  const { results } = await travelTime('time-filter', timeFilterBody(origin, places, minutes, modes));
   const found = new Map(places.map(p => [p.id, p]));
   for (const r of results as { search_id: Mode; locations: { id: string; properties: { travel_time: number }[] }[] }[]) {
     for (const l of r.locations) {
