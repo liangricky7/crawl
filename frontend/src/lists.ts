@@ -4,13 +4,15 @@ import { supabase } from './auth';
 export type List = { id: string; name: string; saved: boolean; count: number };
 
 // Saved first, then custom lists oldest first. Creates the built-in Saved list the first time.
-export async function getLists(): Promise<List[]> {
+export async function getLists(retried = false): Promise<List[]> {
   const { data: rows } = await supabase.from('lists').select('id, name, saved, list_places(count)').order('saved', { ascending: false }).order('created_at').throwOnError();
   if (!rows.some(l => l.saved)) {
+    // once only: if it still isn't visible (a policy change), fail instead of looping over the network
+    if (retried) throw new Error('Saved list missing');
     const { error } = await supabase.from('lists').insert({ name: 'Saved', saved: true });
     // 23505 = another call (double tap, other device) made it first; either way it exists now
     if (error && error.code !== '23505') throw error;
-    return getLists();
+    return getLists(true);
   }
   return rows.map(({ list_places, ...l }) => ({ ...l, count: list_places[0]?.count ?? 0 }));
 }
