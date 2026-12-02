@@ -64,7 +64,7 @@ export default function VoteSheet() {
   const target = winner(list, n) ?? (owner ? list.find(s => s.place_id === mine) ?? leader : undefined);
   const targetPlace = target && placeCache.get(target.place_id);
   const go = () => act(async () => {
-    await goHereNext(target!.place_id);
+    await goHereNext(target!.place_id, live!.id);
     if (targetPlace) setNextOrigin(targetPlace.location);
     router.dismissTo('/'); // to the map, which searches from the new stop
   });
