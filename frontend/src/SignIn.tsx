@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { signInWithGoogle, supabase } from './auth';
-import { colors, ui } from './theme';
+import { Or, colors, ui } from './theme';
 
 // Shown in place of the tabs until there's a session (see app/(tabs)/_layout.tsx). Google, or email + password.
 export function SignIn() {
@@ -45,9 +45,7 @@ export function SignIn() {
         <Text style={[ui.ghostText, { color: colors.ink }]}>Continue with Google</Text>
       </Pressable>
 
-      <View style={styles.or}>
-        <View style={styles.line} /><Text style={ui.sub}>or</Text><View style={styles.line} />
-      </View>
+      <Or text="or" />
 
       <TextInput value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor={colors.muted}
         autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" style={styles.input} />
@@ -69,8 +67,6 @@ const styles = StyleSheet.create({
   body: { justifyContent: 'center', paddingHorizontal: 24, gap: 14 },
   logo: { fontSize: 44, fontWeight: '800', color: colors.green, textAlign: 'center' },
   google: { borderColor: colors.hairline, backgroundColor: colors.white, marginTop: 20 },
-  or: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  line: { flex: 1, height: 1, backgroundColor: colors.hairline },
   input: {
     height: 52, paddingHorizontal: 14, fontSize: 17, color: colors.ink,
     borderRadius: 14, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.white,

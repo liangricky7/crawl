@@ -26,7 +26,7 @@ export default function AccountScreen() {
       {session && (
         <>
           <Text style={ui.sub}>Signed in as {session.user.email}</Text>
-          <Text style={styles.h2}>Default travel modes</Text>
+          <Text style={[ui.title, { marginTop: 12 }]}>Default travel modes</Text>
           <Text style={ui.sub}>Explore starts with these.</Text>
           <ModePicker modes={modes} onModes={save} />
           {error && <Text style={ui.sub}>{error}</Text>}
@@ -42,5 +42,4 @@ export default function AccountScreen() {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 20, gap: 14 },
   h1: { fontSize: 32, fontWeight: '700', color: colors.ink },
-  h2: { fontSize: 20, fontWeight: '700', color: colors.ink, marginTop: 12 },
 });
