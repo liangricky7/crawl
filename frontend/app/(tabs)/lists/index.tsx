@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { List, createList, deleteList, getLists, renameList } from '../../../src/lists';
 import { places } from '../../../src/format';
+import { prompt } from '../../../src/prompt';
 import { renameOrDelete } from '../../../src/renameOrDelete';
 import { colors, ui } from '../../../src/theme';
 
@@ -19,7 +20,7 @@ export default function ListsScreen() {
   const run = (f: () => Promise<unknown>) => f().then(load, () => setError("Couldn't save that. Try again."));
 
   const open = (l: List) => router.push({ pathname: '/lists/[id]', params: { id: l.id, name: l.name } });
-  const newList = () => Alert.prompt('New list', undefined, name => name?.trim() && run(() => createList(name)));
+  const newList = () => prompt('New list', undefined, name => run(() => createList(name)));
   const edit = (l: List) => renameOrDelete('list', l.name, name => run(() => renameList(l.id, name)), () => run(() => deleteList(l.id)),
     'Its places stay in your other lists.');
 

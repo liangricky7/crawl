@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { Check } from './FilterBar';
 import { List, addPlace, createList, getLists, listsWith, removePlace } from './lists';
+import { prompt } from './prompt';
 import { Sheet } from './Sheet';
 import { colors, ui } from './theme';
 
@@ -43,8 +44,7 @@ export function SaveSheet({ placeId, visible, onClose, onSaved }: {
       setError("Couldn't save. Try again.");
     }
   };
-  const newList = () => Alert.prompt('New list', 'Name it, and this place goes in it.', async name => {
-    if (!name?.trim()) return;
+  const newList = () => prompt('New list', 'Name it, and this place goes in it.', async name => {
     try {
       await addPlace(await createList(name), placeId);
       await load();
