@@ -7,6 +7,7 @@ import { fetchPlace, placeCache } from '../../../src/api';
 import { names, places } from '../../../src/format';
 import { useSession } from '../../../src/auth';
 import { Outing, deleteOuting, endOuting, getOutings, leaveOuting, renameOuting, setNextOrigin, startOuting } from '../../../src/outings';
+import { renameOrDelete } from '../../../src/renameOrDelete';
 import { colors, ui } from '../../../src/theme';
 
 // Now (the live outing) and Past. Stop names show only for places loaded this session, like My Lists.
@@ -34,14 +35,9 @@ export default function OutingsScreen() {
     { text: 'Cancel', style: 'cancel' },
     { text: 'Leave', style: 'destructive', onPress: () => run(() => leaveOuting(o.id)) },
   ]);
-  const edit = (o: Outing) => !me ? undefined : !mine(o) ? leave(o) : Alert.alert(o.name, undefined, [
-    { text: 'Rename', onPress: () => Alert.prompt('Rename outing', undefined, name => name?.trim() && run(() => renameOuting(o.id, name)), 'plain-text', o.name) },
-    { text: 'Delete', style: 'destructive', onPress: () => Alert.alert(`Delete "${o.name}"?`, o.members.length > 1 ? 'It goes for everyone in the group.' : undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => run(() => deleteOuting(o.id)) },
-    ]) },
-    { text: 'Cancel', style: 'cancel' },
-  ]);
+  const edit = (o: Outing) => !me ? undefined : !mine(o) ? leave(o)
+    : renameOrDelete('outing', o.name, name => run(() => renameOuting(o.id, name)), () => run(() => deleteOuting(o.id)),
+      o.members.length > 1 ? 'It goes for everyone in the group.' : undefined);
   const end = (o: Outing) => Alert.alert('End this outing?', 'It moves to Past.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'End', onPress: () => run(() => endOuting(o.id)) },
