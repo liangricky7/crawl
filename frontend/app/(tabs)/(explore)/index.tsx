@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { LatLng, Marker, Polygon } from 'react-native-maps';
 import BottomSheet, { BottomSheetFlatList, BottomSheetTextInput, BottomSheetView } from '@gorhom/bottom-sheet';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -94,13 +94,19 @@ export default function Explore() {
   }, []));
   const list = useMemo(() => (places ? sorted(places, sort) : []), [places, sort]);
 
+  // where you are: on open, and again whenever the app comes back to the front (you walked to the next stop, or
+  // turned location on in Settings). Only the first check asks for permission or shows an error; a move under
+  // ~100 m keeps the current area and results.
   useEffect(() => {
-    (async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') return setError('Location is off. Long-press the map to pick a start point.');
-      const { coords } = await Location.getCurrentPositionAsync({});
-      setMe({ latitude: coords.latitude, longitude: coords.longitude });
-    })().catch(() => setError("Couldn't get your location. Long-press the map to pick a start point."));
+    const locate = async (first: boolean) => {
+      const { status } = await (first ? Location.requestForegroundPermissionsAsync() : Location.getForegroundPermissionsAsync());
+      if (status !== 'granted') return first && setError('Location is off. Long-press the map to pick a start point.');
+      const { coords: c } = await Location.getCurrentPositionAsync({});
+      setMe(m => (m && Math.hypot(m.latitude - c.latitude, m.longitude - c.longitude) < 0.001 ? m : { latitude: c.latitude, longitude: c.longitude }));
+    };
+    locate(true).catch(() => setError("Couldn't get your location. Long-press the map to pick a start point."));
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') locate(false).catch(() => {}); });
+    return () => sub.remove();
   }, []);
 
   // frame the reachable area; before one loads, just center on the start point
@@ -113,9 +119,10 @@ export default function Explore() {
   useEffect(() => {
     if (!origin) return;
     const ctrl = new AbortController();
-    // debounce so tapping the stepper doesn't fire a request per tap
+    // debounce so tapping the stepper doesn't fire a request per tap; loading from the start, so a search
+    // in the meantime doesn't use (or cache under) the old area
+    setLoading(true);
     const t = setTimeout(async () => {
-      setLoading(true);
       try {
         const next = await fetchIsochrone(origin, minutes, modes, ctrl.signal);
         setShapes(next);
@@ -194,7 +201,7 @@ export default function Explore() {
         {areaLayer}
         {pin && <Marker coordinate={pin} pinColor={colors.green} />}
         {list.map((p, i) => (
-          <Marker key={p.id} coordinate={p.location} onPress={() => open(p)} accessibilityLabel={`${i + 1}. ${p.name}`}
+          <Marker key={`${p.id}-${i}`} coordinate={p.location} onPress={() => open(p)} accessibilityLabel={`${i + 1}. ${p.name}`}
             tracksViewChanges={false}>
             <View style={styles.pin}><Text style={styles.pinText}>{i + 1}</Text></View>
           </Marker>
@@ -247,6 +254,7 @@ export default function Explore() {
         {places ? (
           <BottomSheetFlatList
             data={list}
+            windowSize={3} initialNumToRender={6} // each row's thumbnail is a billed photo call: mount only what's near the screen
             style={contentStyle}
             keyExtractor={(p: Place) => p.id}
             contentContainerStyle={styles.listBody}
@@ -282,7 +290,7 @@ export default function Explore() {
               <View style={styles.searchBox}>
                 <Icon name="magnify" size={24} color={colors.muted} />
                 <BottomSheetTextInput
-                  value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search"
+                  value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" maxLength={100}
                   placeholder="Search a place or category" placeholderTextColor={colors.muted} style={styles.input}
                 />
               </View>
