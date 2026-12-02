@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, View } fr
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { Check } from './FilterBar';
 import { List, addPlace, createList, getLists, listsWith, removePlace } from './lists';
+import { Sheet } from './Sheet';
 import { colors, ui } from './theme';
 
 // The place page's Save button: a checkbox per list (Saved first), plus making a new list with it.
@@ -54,37 +55,35 @@ export function SaveSheet({ placeId, visible, onClose, onSaved }: {
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <View style={styles.sheet}>
+      <Sheet onClose={onClose}>
         <View style={styles.head}>
-          <Text style={styles.title}>Save to</Text>
+          <Text style={ui.title}>Save to</Text>
           <Pressable onPress={onClose} hitSlop={8}><Text style={ui.bold}>Done</Text></Pressable>
         </View>
         {!lists && !error && <ActivityIndicator color={colors.green} />}
-        {lists?.map(l => (
-          <Pressable key={l.id} onPress={() => toggle(l.id)} style={styles.row}
-            accessibilityRole="checkbox" accessibilityState={{ checked: has.has(l.id) }}>
-            <Icon name={l.saved ? 'bookmark' : 'format-list-bulleted'} size={22} color={colors.ink} />
-            <Text style={[ui.bold, { flex: 1 }]}>{l.name}</Text>
-            <Check on={has.has(l.id)} />
-          </Pressable>
-        ))}
         {lists && (
-          <Pressable onPress={newList} style={styles.row} accessibilityRole="button">
-            <Icon name="plus" size={22} color={colors.ink} />
-            <Text style={ui.bold}>New list</Text>
-          </Pressable>
+          <View>{/* rows sit flush; Sheet's gap is for sections */}
+            {lists.map(l => (
+              <Pressable key={l.id} onPress={() => toggle(l.id)} style={styles.row}
+                accessibilityRole="checkbox" accessibilityState={{ checked: has.has(l.id) }}>
+                <Icon name={l.saved ? 'bookmark' : 'format-list-bulleted'} size={22} color={colors.ink} />
+                <Text style={[ui.bold, { flex: 1 }]}>{l.name}</Text>
+                <Check on={has.has(l.id)} />
+              </Pressable>
+            ))}
+            <Pressable onPress={newList} style={styles.row} accessibilityRole="button">
+              <Icon name="plus" size={22} color={colors.ink} />
+              <Text style={ui.bold}>New list</Text>
+            </Pressable>
+          </View>
         )}
         {error && <Text style={ui.sub}>{error}</Text>}
-      </View>
+      </Sheet>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: { backgroundColor: colors.cream, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 40, gap: 6 },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  title: { fontSize: 20, fontWeight: '700', color: colors.ink },
+  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
 });

@@ -1,14 +1,17 @@
 import { KeyboardAvoidingView, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from './theme';
 
-// A card sized to its content over the dimmed map, tab bar still showing (Group, What's next?). Tap outside to close.
-// The route needs presentation 'containedTransparentModal' (see app/(tabs)/(explore)/_layout.tsx).
-export function Sheet({ children }: { children: React.ReactNode }) {
+// A card sized to its content over the dimmed screen. Tap outside to close.
+// As a route (Group, What's next?) it needs presentation 'containedTransparentModal' (see app/(tabs)/(explore)/_layout.tsx).
+// In a <Modal> (SaveSheet) pass onClose: nothing sits under it there, so it also clears the home indicator.
+export function Sheet({ children, onClose }: { children: React.ReactNode; onClose?: () => void }) {
+  const bottom = useSafeAreaInsets().bottom;
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.root}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" />
-      <View style={styles.sheet}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => (onClose ? onClose() : router.back())} accessibilityRole="button" accessibilityLabel="Close" />
+      <View style={[styles.sheet, onClose && { paddingBottom: 24 + bottom }]}>
         <View style={styles.grabber} />
         {children}
       </View>
