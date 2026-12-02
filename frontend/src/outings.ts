@@ -12,13 +12,23 @@ export type Outing = {
   stops: string[]; members: Member[];
 };
 
+const cols = 'id, user_id, name, started_at, ended_at, join_code, outing_stops(place_id), outing_members(user_id, name)';
+type Row = Omit<Outing, 'stops' | 'members'> & { outing_stops: { place_id: string }[]; outing_members: Member[] };
+const toOuting = ({ outing_stops, outing_members, ...o }: Row): Outing => ({ ...o, stops: outing_stops.map(s => s.place_id), members: outing_members });
+
 // newest first, so the live one (if any) is at the top
 export async function getOutings(): Promise<Outing[]> {
-  const { data } = await supabase.from('outings')
-    .select('id, user_id, name, started_at, ended_at, join_code, outing_stops(place_id), outing_members(user_id, name)')
+  const { data } = await supabase.from('outings').select(cols)
     .order('started_at', { ascending: false }).order('added_at', { referencedTable: 'outing_stops' })
     .order('joined_at', { referencedTable: 'outing_members' }).throwOnError();
-  return data.map(({ outing_stops, outing_members, ...o }) => ({ ...o, stops: outing_stops.map(s => s.place_id), members: outing_members }));
+  return data.map(toOuting);
+}
+// just the live one, for the sheets that poll it
+export async function getLiveOuting(): Promise<Outing | null> {
+  const { data } = await supabase.from('outings').select(cols).is('ended_at', null)
+    .order('added_at', { referencedTable: 'outing_stops' }).order('joined_at', { referencedTable: 'outing_members' })
+    .maybeSingle().throwOnError();
+  return data && toOuting(data);
 }
 
 // a friend's code, typed or scanned; the error says why it failed
