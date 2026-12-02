@@ -1,12 +1,19 @@
 import type { Mode, Place } from './api';
 
-// "Open until 10 PM". Places stay cached all session, so a close time that has passed means closed;
+// "Open until 10 PM", in the place's own time zone (the phone may be elsewhere), with the day when it's over 24 h off.
+// Places stay cached all session, so a close time that has passed means closed;
 // no close time is open around the clock, unless Google has no hours at all (saved places only)
-export function openLabel({ closesAt, closed, hours }: Pick<Place, 'closesAt' | 'closed' | 'hours'>) {
-  if (closed || (closesAt && new Date(closesAt) < new Date())) return 'Closed now';
+export function openLabel({ closesAt, closed, hours, utcOffset }: Pick<Place, 'closesAt' | 'closed' | 'hours' | 'utcOffset'>, now = new Date()) {
+  const at = closesAt ? Date.parse(closesAt) : NaN;
+  if (closed || at < now.getTime()) return 'Closed now';
   if (!closesAt) return hours.length ? 'Open now' : 'Hours unknown';
-  const t = new Date(closesAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }).replace(':00', '');
-  return `Open until ${t}`;
+  // shifted so the UTC getters read the place's wall clock.
+  // ponytail: Google's offset is today's, so a close past a DST change is an hour off; fine twice a year
+  const local = new Date(at + (utcOffset ?? -new Date(at).getTimezoneOffset()) * 60_000);
+  const h = local.getUTCHours(), m = local.getUTCMinutes();
+  const t = `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+  const day = at - now.getTime() > 24 * 3600_000 ? `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][local.getUTCDay()]} ` : '';
+  return `Open until ${day}${t}`;
 }
 
 export function fastest(p: Place): [Mode, number] | undefined {

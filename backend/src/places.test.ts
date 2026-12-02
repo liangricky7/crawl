@@ -46,12 +46,13 @@ test('textSearchBody maps filters', () => {
 test('toPlace flattens a Google place', () => {
   const p = toPlace({
     id: 'x', displayName: { text: 'Taco Spot' }, location: origin, priceLevel: 'PRICE_LEVEL_MODERATE',
-    primaryTypeDisplayName: { text: 'Mexican Restaurant' },
+    primaryTypeDisplayName: { text: 'Mexican Restaurant' }, utcOffsetMinutes: -360,
     currentOpeningHours: { nextCloseTime: '2026-11-24T04:00:00Z', weekdayDescriptions: ['Monday: 11 AM – 10 PM'] },
     photos: [{ name: 'places/x/photos/a', authorAttributions: [{ displayName: 'Sam' }] }],
   });
   assert.equal(p.price, 2);
   assert.equal(p.closesAt, '2026-11-24T04:00:00Z');
+  assert.equal(p.utcOffset, -360);
   assert.deepEqual(p.photos, [{ name: 'places/x/photos/a', author: 'Sam' }]);
   assert.equal(p.address, null);
   assert.equal(toPlace({ id: 'y', priceLevel: 'PRICE_LEVEL_VERY_EXPENSIVE' }).price, 3);
