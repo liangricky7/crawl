@@ -1,7 +1,7 @@
 import Fastify, { FastifyReply, FastifyRequest } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { MODES, Mode, fetchIsochrone } from './isochrone';
-import { CATEGORIES, SearchOpts, photoUrl, placeDetails, searchPlaces, withMinutes } from './places';
+import { CATEGORIES, SearchOpts, photoUrl, placeDetails, searchPlaces } from './places';
 
 for (const k of ['TRAVELTIME_APP_ID', 'TRAVELTIME_API_KEY', 'GOOGLE_PLACES_API_KEY', 'EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY']) {
   if (!process.env[k]) {
@@ -91,31 +91,6 @@ app.register(async api => {
   }, async req => {
     const { lat, lng, minutes, modes, ...opts } = req.body;
     return { places: await searchPlaces({ latitude: lat, longitude: lng }, minutes, modes, opts) };
-  });
-
-  // travel minutes for places the app already has from an earlier search this session (TravelTime only, no Google)
-  type Loc = { id: string; lat: number; lng: number };
-  api.post<{ Body: Trip & { places: Loc[] } }>('/places/times', {
-    onRequest: signedIn,
-    config: { rateLimit: { max: 60, timeWindow: '1 hour' } },
-    schema: {
-      body: {
-        ...tripBody,
-        required: [...tripBody.required, 'places'],
-        properties: {
-          ...trip,
-          places: {
-            type: 'array', maxItems: 500,
-            items: { type: 'object', required: ['id', 'lat', 'lng'], additionalProperties: false, properties: { id: { type: 'string', maxLength: 300 }, lat: trip.lat, lng: trip.lng } },
-          },
-        },
-      },
-    },
-  }, async req => {
-    const { lat, lng, minutes, modes, places } = req.body;
-    const located = places.map(p => ({ id: p.id, location: { latitude: p.lat, longitude: p.lng }, minutes: {} }));
-    const timed = await withMinutes({ latitude: lat, longitude: lng }, located, minutes, modes);
-    return { minutes: Object.fromEntries(timed.map(p => [p.id, p.minutes])) }; // missing id = unreachable
   });
 
   // a saved place the app doesn't have loaded (billed Details call, made only when the user taps it)

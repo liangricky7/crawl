@@ -12,10 +12,3 @@ export function inside(p: LatLng, ring: LatLng[]): boolean {
 }
 
 export type Area = { coordinates: LatLng[]; holes: LatLng[][] }[];
-export const inArea = (p: LatLng, area: Area) =>
-  area.some(s => inside(p, s.coordinates) && !s.holes.some(h => inside(p, h)));
-
-// does `area` fit inside `old`? ponytail: checks every 10th outline vertex; a sliver poking out between samples
-// just misses a few edge spots
-export const covers = (old: Area, area: Area) =>
-  area.every(s => s.coordinates.filter((_, i) => i % 10 === 0).every(p => inArea(p, old)));
