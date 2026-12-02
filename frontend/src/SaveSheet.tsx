@@ -15,12 +15,14 @@ export function SaveSheet({ placeId, visible, onClose, onSaved }: {
   const [has, setHas] = useState(new Set<string>());
   const [error, setError] = useState<string | null>(null);
 
-  // a load drops its answer if a tap (or a newer load) came after it started, so it can't undo that tap
+  // a load drops its answer if a tap (or a newer load) came after it started, or a save is still in flight
+  // (it may have read before that save landed), so it can't undo a tap
   const run = useRef(0);
+  const saving = useRef(new Set<string>()); // lists with a save in flight: one at a time each, so an add + remove can't commit out of order
   const load = () => {
     const n = ++run.current;
     return Promise.all([getLists(), listsWith(placeId)]).then(([l, h]) => {
-      if (n !== run.current) return;
+      if (n !== run.current || saving.current.size) return;
       setLists(l); setHas(h); setError(null);
     }, () => setError("Couldn't load your lists. Try again."));
   };
@@ -28,20 +30,24 @@ export function SaveSheet({ placeId, visible, onClose, onSaved }: {
   useEffect(() => { load(); }, [visible, placeId]);
   useEffect(() => { if (lists) onSaved(has.size > 0); }, [has, lists]);
 
-  const flip = (id: string) => setHas(s => {
+  const set = (id: string, on: boolean) => setHas(s => {
     const next = new Set(s);
-    if (!next.delete(id)) next.add(id);
+    if (on) next.add(id); else next.delete(id);
     return next;
   });
   const toggle = async (id: string) => {
+    if (saving.current.has(id)) return;
+    saving.current.add(id);
     const on = has.has(id);
     run.current++;
-    flip(id); // show it right away; undo if Supabase says no
+    set(id, !on); // show it right away; put it back if Supabase says no
     try {
       await (on ? removePlace : addPlace)(id, placeId);
     } catch {
-      flip(id);
+      set(id, on);
       setError("Couldn't save. Try again.");
+    } finally {
+      saving.current.delete(id);
     }
   };
   const newList = () => prompt('New list', 'Name it, and this place goes in it.', async name => {
