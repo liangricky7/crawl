@@ -1,13 +1,14 @@
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import QRCode from 'react-native-qrcode-svg';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useSession } from '../../../src/auth';
-import { Outing, findCode, initials, getOutings, joinOuting, removeMember, startOuting } from '../../../src/outings';
+import { Outing, findCode, initials, getLiveOuting, joinOuting, removeMember, startOuting } from '../../../src/outings';
 import { Sheet } from '../../../src/Sheet';
+import { usePoll } from '../../../src/usePoll';
 import { colors, ui } from '../../../src/theme';
 
 // The Group sheet from Explore (docs/design/Group-Invite, Group-Join): invite friends into your live outing (share
@@ -39,17 +40,9 @@ function Invite() {
   const [live, setLive] = useState<Outing | null>();
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const loading = useRef(false);
-  // a failed poll keeps what's showing; the error only replaces the first load
-  const load = () => {
-    if (loading.current) return;
-    loading.current = true;
-    getOutings().then(o => { setLive(o.find(x => !x.ended_at) ?? null); setError(null); }, () => setError("Couldn't load your outing. Try again."))
-      .finally(() => { loading.current = false; });
-  };
-  // re-checks every few seconds while the sheet is open, so friends show up as they join.
-  // ponytail: polling; switch to Supabase Realtime on outing_members if it grows past this sheet
-  useFocusEffect(useCallback(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, []));
+  // re-checks while the sheet is open, so friends show up as they join; a failed poll keeps what's showing,
+  // the error only replaces the first load
+  const load = usePoll(() => getLiveOuting().then(o => { setLive(o); setError(null); }, () => setError("Couldn't load your outing. Try again.")));
 
   if (error && live === undefined) return <Text style={ui.sub} onPress={load}>{error}</Text>;
   if (live === undefined) return <ActivityIndicator color={colors.green} />;

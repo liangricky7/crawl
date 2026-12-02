@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { fetchPlace, photo, placeCache } from '../../../src/api';
 import { useSession } from '../../../src/auth';
 import { MODE_META } from '../../../src/FilterBar';
 import { fastest, metaPrefix, names } from '../../../src/format';
-import { Outing, Suggestion, getOutings, getVote, goHereNext, initials, nameOf, setNextOrigin, vote, winner } from '../../../src/outings';
+import { Outing, Suggestion, getLiveOuting, getVote, goHereNext, initials, nameOf, setNextOrigin, vote, winner } from '../../../src/outings';
 import { Sheet } from '../../../src/Sheet';
+import { usePoll } from '../../../src/usePoll';
 import { colors, ui } from '../../../src/theme';
 
 // "What's next?" (docs/design/Group-Vote): the group's suggestions for the next stop, one vote each. Once the vote
@@ -19,26 +20,18 @@ export default function VoteSheet() {
   const [list, setList] = useState<Suggestion[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const loading = useRef(false), again = useRef(false);
 
-  // re-checks every few seconds while open, like the Group sheet; a failed poll keeps what's showing.
-  // A load asked for mid-load runs right after, so your own vote never waits for the next poll.
-  const load = async () => {
-    if (loading.current) return void (again.current = true);
-    loading.current = true;
+  // re-checks while open, like the Group sheet; a failed poll keeps what's showing
+  const load = usePoll(async () => {
     try {
-      const o = (await getOutings()).find(x => !x.ended_at) ?? null;
+      const o = await getLiveOuting();
       setList(o ? await getVote(o.id) : []);
       setLive(o);
       setError(null);
     } catch {
       setError("Couldn't load the vote. Try again.");
-    } finally {
-      loading.current = false;
-      if (again.current) { again.current = false; load(); }
     }
-  };
-  useFocusEffect(useCallback(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, []));
+  });
 
   // a suggestion this phone hasn't seen yet: one billed Details call, tried once
   const tried = useRef(new Set<string>());
