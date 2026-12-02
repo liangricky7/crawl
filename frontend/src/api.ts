@@ -13,6 +13,7 @@ export type Place = {
   price: number | null; // 0–3, Google priceLevel (very expensive folds into 3)
   location: LatLng;
   closesAt: string | null; // ISO; null = open 24h
+  utcOffset: number | null; // the place's, in minutes; null = unknown, so the phone's zone is used
   closed: boolean; // only saved places can be closed; search returns open ones
   hours: string[];
   address: string | null;
