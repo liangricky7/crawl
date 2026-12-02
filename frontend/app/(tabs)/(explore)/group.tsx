@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import QRCode from 'react-native-qrcode-svg';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useSession } from '../../../src/auth';
-import { Outing, findCode, initials, getOutings, joinOuting, startOuting } from '../../../src/outings';
+import { Outing, findCode, initials, getOutings, joinOuting, removeMember, startOuting } from '../../../src/outings';
 import { Sheet } from '../../../src/Sheet';
 import { colors, ui } from '../../../src/theme';
 
@@ -84,8 +84,17 @@ function Invite() {
         </View>
       </View>
       <View style={styles.row}>
-        {live.members.map(m => (
+        {/* the owner taps someone to remove them (a leaked code, a stranger) */}
+        {live.members.map(m => live.user_id !== me || m.user_id === me ? (
           <View key={m.user_id} style={styles.avatar}><Text style={ui.bold}>{initials(m, me)}</Text></View>
+        ) : (
+          <Pressable key={m.user_id} style={styles.avatar} accessibilityRole="button" accessibilityLabel={`Remove ${m.name}`}
+            onPress={() => Alert.alert(`Remove ${m.name}?`, 'They leave the outing, and the code changes so they can\'t rejoin with it.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Remove', style: 'destructive', onPress: () => removeMember(live.id, m.user_id).then(load, () => Alert.alert("Couldn't remove them. Try again.")) },
+            ])}>
+            <Text style={ui.bold}>{initials(m, me)}</Text>
+          </Pressable>
         ))}
         {Array.from({ length: empty }, (_, i) => <View key={i} style={[styles.avatar, styles.seat]} />)}
         <Text style={[ui.bold, { flex: 1, textAlign: 'right' }]}>

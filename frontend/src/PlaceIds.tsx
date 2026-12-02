@@ -11,13 +11,15 @@ import { colors, ui } from './theme';
 // A list's or outing's places (route params: id, name). Rows show full info only for places already seen this
 // session (searches or tapped open); the rest load on tap, one billed Details call each. v3: load every row
 // once there's our own places API. `from` tells the place page what it was opened from, so it can remove a dead ID.
+// note: a line under the place (who picked a stop); locked: no long-press to remove
+type Item = { id: string; note?: string; locked?: boolean };
 export function PlaceIds({ load, remove, place, from, empty }: {
-  load: (id: string) => Promise<string[]>;
+  load: (id: string) => Promise<Item[]>;
   remove: (id: string, placeId: string) => Promise<void>;
   place: Href & string; from: 'list' | 'outing'; empty: string;
 }) {
   const { id, name } = useLocalSearchParams<{ id: string; name: string }>();
-  const [ids, setIds] = useState<string[] | null>(null);
+  const [ids, setIds] = useState<Item[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // on focus too, so a place opened from here shows in full on the way back
@@ -29,14 +31,14 @@ export function PlaceIds({ load, remove, place, from, empty }: {
   const drop = (placeId: string) => Alert.alert('Remove this place?', undefined, [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Remove', style: 'destructive', onPress: () => remove(id, placeId).then(
-      () => setIds(s => s?.filter(x => x !== placeId) ?? null), () => setError("Couldn't remove it. Try again.")) },
+      () => setIds(s => s?.filter(x => x.id !== placeId) ?? null), () => setError("Couldn't remove it. Try again.")) },
   ]);
 
   return (
     <View style={ui.root}>
       <FlatList
         data={ids ?? []}
-        keyExtractor={x => x}
+        keyExtractor={x => x.id}
         contentContainerStyle={styles.body}
         ListHeaderComponent={
           <View style={{ gap: 4, marginBottom: 8 }}>
@@ -48,16 +50,18 @@ export function PlaceIds({ load, remove, place, from, empty }: {
         }
         ListEmptyComponent={ids ? <Text style={ui.sub}>{empty}</Text> : undefined}
         ListFooterComponent={ids?.length ? <Text style={[ui.google, { marginTop: 12 }]}>Google Maps</Text> : undefined}
-        renderItem={({ item }) => {
+        renderItem={({ item: { id: item, note, locked } }) => {
           const p = placeCache.get(item);
+          const onLongPress = locked ? undefined : () => drop(item);
           return p
-            ? <PlaceRow p={p} onPress={() => open(item)} onLongPress={() => drop(item)} />
+            ? <PlaceRow p={p} note={note} onPress={() => open(item)} onLongPress={onLongPress} />
             : (
-              <Pressable onPress={() => open(item)} onLongPress={() => drop(item)} style={row.row} accessibilityRole="button">
+              <Pressable onPress={() => open(item)} onLongPress={onLongPress} style={row.row} accessibilityRole="button">
                 <View style={[row.thumb, styles.center]}><Icon name="map-marker-outline" size={26} color={colors.muted} /></View>
                 <View style={{ flex: 1 }}>
                   <Text style={row.name}>Saved place</Text>
                   <Text style={row.meta}>Tap to load</Text>
+                  {note && <Text style={row.meta}>{note}</Text>}
                 </View>
               </Pressable>
             );

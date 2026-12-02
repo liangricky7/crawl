@@ -6,7 +6,7 @@ import { fetchPlace, photo, placeCache } from '../../../src/api';
 import { useSession } from '../../../src/auth';
 import { MODE_META } from '../../../src/FilterBar';
 import { fastest, metaPrefix, names } from '../../../src/format';
-import { Outing, Suggestion, getOutings, getVote, goHereNext, initials, setNextOrigin, vote, winner } from '../../../src/outings';
+import { Outing, Suggestion, getOutings, getVote, goHereNext, initials, nameOf, setNextOrigin, vote, winner } from '../../../src/outings';
 import { Sheet } from '../../../src/Sheet';
 import { colors, ui } from '../../../src/theme';
 
@@ -93,6 +93,7 @@ export default function VoteSheet() {
             const p = placeCache.get(s.place_id);
             const f = p && fastest(p);
             const on = s.place_id === mine;
+            const from = live && nameOf(live.members, s.by, me);
             return (
               <View key={s.place_id} style={[styles.card, s === leader && styles.lead]}>
                 <View style={styles.row}>
@@ -120,6 +121,7 @@ export default function VoteSheet() {
                   })}
                   <Text style={ui.sub}>
                     {s.voters.length ? `${s.voters.length} ${s.voters.length === 1 ? 'vote' : 'votes'}${s === leader ? ', leading' : ''}` : 'No votes yet'}
+                    {from && ` · from ${from}`}
                   </Text>
                 </View>
               </View>

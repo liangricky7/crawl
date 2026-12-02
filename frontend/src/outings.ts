@@ -5,6 +5,8 @@ import { supabase } from './auth';
 // outing_groups migration). One live outing per person, owned or joined; stops are place IDs in the order added.
 export type Member = { user_id: string; name: string };
 export const initials = (m: Member, me?: string) => (m.user_id === me ? 'ME' : m.name.slice(0, 2).toUpperCase());
+// "you", a member's name, or undefined for someone who left
+export const nameOf = (members: Member[], uid: string, me?: string) => (uid === me ? 'you' : members.find(m => m.user_id === uid)?.name);
 export type Outing = {
   id: string; user_id: string; name: string; started_at: string; ended_at: string | null; join_code: string;
   stops: string[]; members: Member[];
@@ -26,6 +28,9 @@ export async function joinOuting(code: string) {
   if (error?.code === '23505') throw new Error("You're already in an outing. End or leave it first.");
   if (error) throw error;
 }
+// the owner's: they leave the group and the code changes, so they can't rejoin with it
+export const removeMember = async (id: string, uid: string) =>
+  void (await supabase.rpc('remove_member', { o: id, uid }).throwOnError());
 // row-level security only lets you delete your own row
 export const leaveOuting = async (id: string) =>
   void (await supabase.from('outing_members').delete().eq('outing_id', id).throwOnError());
@@ -51,16 +56,16 @@ const liveId = async () => (await supabase.from('outings').select('id').is('ende
 // A place already in it moves to the end (went back there), so it's where the next search starts.
 export async function goHereNext(placeId: string) {
   const outing_id = await liveId();
-  await supabase.from('outing_stops').upsert({ outing_id, place_id: placeId, added_at: new Date().toISOString() }).throwOnError();
+  await supabase.from('outing_stops').upsert({ outing_id, place_id: placeId }).throwOnError(); // the database stamps the time
 }
 
 // Voting on the next stop (outing_votes migration): suggestions in the live outing, most votes first, with who voted.
 // Adding a stop clears them, so "Go to" the leader is just goHereNext.
-export type Suggestion = { place_id: string; voters: string[] };
+export type Suggestion = { place_id: string; by: string; voters: string[] }; // by = who suggested it
 export async function getVote(outingId: string): Promise<Suggestion[]> {
-  const { data } = await supabase.from('outing_suggestions').select('place_id, outing_votes(user_id)')
+  const { data } = await supabase.from('outing_suggestions').select('place_id, user_id, outing_votes(user_id)')
     .eq('outing_id', outingId).order('added_at').throwOnError();
-  return data.map(s => ({ place_id: s.place_id, voters: s.outing_votes.map(v => v.user_id) }))
+  return data.map(s => ({ place_id: s.place_id, by: s.user_id, voters: s.outing_votes.map(v => v.user_id) }))
     .sort((a, b) => b.voters.length - a.voters.length);
 }
 // the spot the vote settled on: more than half the group, or everyone voted and it has the most (list is most votes
@@ -78,7 +83,9 @@ export async function liveGroup() {
 // (moving any vote you'd cast), even if someone else suggested it first.
 export async function suggest(placeId: string) {
   const outing_id = await liveId();
-  await supabase.from('outing_suggestions').upsert({ outing_id, place_id: placeId }, { ignoreDuplicates: true }).throwOnError();
+  const { error } = await supabase.from('outing_suggestions').upsert({ outing_id, place_id: placeId }, { ignoreDuplicates: true });
+  if (error?.code === '23514') throw new Error("You've suggested 3 spots this round. Vote for one instead.");
+  if (error) throw error;
   await vote(outing_id, placeId);
 }
 // how many spots are up for a vote in your live outing, for Explore's banner
@@ -89,15 +96,28 @@ export const vote = async (outingId: string, placeId: string | null) => void (aw
   ? supabase.from('outing_votes').upsert({ outing_id: outingId, place_id: placeId })
   : supabase.from('outing_votes').delete().eq('outing_id', outingId)).throwOnError());
 
-export const stopsOf = async (outingId: string) =>
-  (await supabase.from('outing_stops').select('place_id').eq('outing_id', outingId).order('added_at').throwOnError()).data.map(r => r.place_id);
+// stops in the order visited. In a group each says who picked it (who suggested it, else who added it); the owner
+// removes any stop, a member only their own while it's live (the database checks the same).
+export async function stopsOf(outingId: string) {
+  const me = (await supabase.auth.getSession()).data.session?.user.id;
+  const o = (await supabase.from('outings').select('user_id, ended_at, outing_members(user_id, name), outing_stops(place_id, user_id)')
+    .eq('id', outingId).order('added_at', { referencedTable: 'outing_stops' }).single().throwOnError()).data;
+  return o.outing_stops.map(s => {
+    const who = nameOf(o.outing_members, s.user_id, me);
+    return { id: s.place_id, note: o.outing_members.length > 1 && who ? `Picked by ${who}` : undefined,
+      locked: o.user_id !== me && (s.user_id !== me || !!o.ended_at) };
+  });
+}
 export const endOuting = async (id: string) =>
   void (await supabase.from('outings').update({ ended_at: new Date().toISOString() }).eq('id', id).is('ended_at', null).throwOnError());
 export const renameOuting = async (id: string, name: string) =>
   void (await supabase.from('outings').update({ name: name.trim() }).eq('id', id).throwOnError());
 export const deleteOuting = async (id: string) => void (await supabase.from('outings').delete().eq('id', id).throwOnError());
-export const removeStop = async (outingId: string, placeId: string) =>
-  void (await supabase.from('outing_stops').delete().eq('outing_id', outingId).eq('place_id', placeId).throwOnError());
+// fails if nothing was removed: the database only lets a member remove stops they picked
+export async function removeStop(outingId: string, placeId: string) {
+  const { data } = await supabase.from('outing_stops').delete().eq('outing_id', outingId).eq('place_id', placeId).select('place_id').throwOnError();
+  if (!data.length) throw new Error('not removed');
+}
 
 // where Explore's next search starts: set by Go Here Next / Find Next Spot, taken once by Explore when it's focused
 let next: { latitude: number; longitude: number } | null = null;
