@@ -1,10 +1,9 @@
 import Constants from 'expo-constants';
 import type { LatLng } from 'react-native-maps';
-import type { Area } from './geo';
 import { supabase, token } from './auth';
 
 export type Mode = 'walk' | 'bike' | 'bus' | 'car';
-export type Shape = Area[number];
+export type Shape = { coordinates: LatLng[]; holes: LatLng[][] };
 export type Category = 'restaurants' | 'bars' | 'cafes' | 'dessert';
 export type Place = {
   id: string;

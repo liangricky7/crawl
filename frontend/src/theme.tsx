@@ -11,7 +11,6 @@ export const colors = {
   line: '#EAEAEA', // dividers, card outlines
   edge: '#8A909B', // outlines that mark a button, 3:1 on white
   handle: '#D0D0D0', // sheet grabbers
-  isoMask: 'rgba(26, 26, 26, 0.12)', // wash over everything you can't reach
   red: '#D9342B', // the reachable area, the current stop, the leading vote
 };
 
