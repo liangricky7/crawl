@@ -7,15 +7,14 @@ import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
 import { Category, Mode, Place, Shape, fetchIsochrone, searchPlaces } from '../../../src/api';
-import { defaultModes, useSession } from '../../../src/auth';
-import { FilterBar, MODE_META } from '../../../src/FilterBar';
-import { inside } from '../../../src/geo';
-import { takeNextOrigin, votingNow } from '../../../src/outings';
-import { fastest } from '../../../src/format';
+import { defaultModes, myName, useSession } from '../../../src/auth';
+import { Filters, MODE_META, priceWords } from '../../../src/FilterBar';
+import { Member, getLiveOuting, initials, takeNextOrigin, votingNow } from '../../../src/outings';
+import { fastest, names } from '../../../src/format';
 import { PlaceRow } from '../../../src/PlaceRow';
 import { colors, shadow, ui } from '../../../src/theme';
 
-const WASH = { fillColor: colors.isoMask, strokeColor: 'transparent', strokeWidth: 0 };
+const AREA = 'rgba(217, 52, 43, 0.10)'; // colors.red, faint
 const US_CENTER = { latitude: 39.5, longitude: -98.35, latitudeDelta: 40, longitudeDelta: 40 };
 // index 0 = just the handle (full map), 1 = default open, 2 = list fully up.
 // The search view sizes itself to its content (dynamic sizing adds that height as index 1).
@@ -27,19 +26,11 @@ const CATEGORIES: { id: Category; label: string; icon: keyof typeof Icon.glyphMa
   { id: 'cafes', label: 'Cafés', icon: 'coffee-outline' },
   { id: 'dessert', label: 'Dessert', icon: 'ice-cream' },
 ];
+const label = (id: Category) => CATEGORIES.find(c => c.id === id)!.label;
 type Sort = 'closest' | 'latest' | 'cheapest';
 const SORTS: { id: Sort; label: string }[] = [
   { id: 'closest', label: 'Closest' }, { id: 'latest', label: 'Open latest' }, { id: 'cheapest', label: 'Cheapest' },
 ];
-
-// ponytail: box = shapes' bounds padded 10°, enough for any zoom you'd use; go world-sized if users zoom way out
-function maskBox(shapes: Shape[]): LatLng[] {
-  const pts = shapes.flatMap(s => s.coordinates);
-  const lats = pts.map(p => p.latitude), lngs = pts.map(p => p.longitude);
-  const n = Math.min(85, Math.max(...lats) + 10), s = Math.max(-85, Math.min(...lats) - 10);
-  const e = Math.min(180, Math.max(...lngs) + 10), w = Math.max(-180, Math.min(...lngs) - 10);
-  return [{ latitude: n, longitude: w }, { latitude: n, longitude: e }, { latitude: s, longitude: e }, { latitude: s, longitude: w }];
-}
 
 // loaded results only; nulls (no price / no close time) go where they make sense
 function sorted(places: Place[], sort: Sort) {
@@ -73,12 +64,8 @@ export default function Explore() {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>('closest');
-  const [sheetIndex, setSheetIndex] = useState(1);
+  const [editing, setEditing] = useState(true); // Edit / Done: the mode, price and time controls
 
-  // filter pills ride on top of the sheet as it's dragged
-  const sheetTop = useSharedValue(0);
-  const [rootH, setRootH] = useState(0);
-  const pillsStyle = useAnimatedStyle(() => ({ bottom: rootH - sheetTop.value + 12 }));
   // contents follow the sheet's live position: gone only right at the collapsed handle, back the moment it moves up
   const sheetIdx = useSharedValue(1);
   const contentStyle = useAnimatedStyle(() => ({ opacity: interpolate(sheetIdx.value, [0, 0.1], [0, 1], Extrapolation.CLAMP) }));
@@ -87,10 +74,12 @@ export default function Explore() {
   // Go Here Next / Find Next Spot (outings) hand over where the next search starts
   // and the group's vote on the next stop, if one's going
   const [voting, setVoting] = useState(0);
+  const [group, setGroup] = useState<Member[]>([]); // the live outing's members, for the pill up top
   useFocusEffect(useCallback(() => {
     const o = takeNextOrigin();
     if (o) setPin(o);
     votingNow().then(setVoting, () => {});
+    getLiveOuting().then(o => setGroup(o?.members ?? []), () => setGroup([]));
   }, []));
   const list = useMemo(() => (places ? sorted(places, sort) : []), [places, sort]);
 
@@ -164,29 +153,24 @@ export default function Explore() {
   };
 
   // built only when the area changes: thousands of outline points shouldn't be resent to the map on every keystroke
-  const areaLayer = useMemo(() => (
-    <>
-      {shapes.length > 0 && (
-        // wash outside: a big box with every reachable area cut out
-        <Polygon coordinates={maskBox(shapes)} holes={shapes.map(s => s.coordinates)} {...WASH} />
-      )}
-      {shapes.flatMap((s, i) => s.holes.map((h, j) => (
-        // unreachable pockets get the wash too, minus any reachable islands sitting inside them
-        <Polygon key={`p${i}-${j}`} coordinates={h} {...WASH}
-          holes={shapes.filter((o, k) => k !== i && inside(o.coordinates[0], h)).map(o => o.coordinates)} />
-      )))}
-      {shapes.map((s, i) => (
-        <Polygon key={i} coordinates={s.coordinates} holes={s.holes}
-          fillColor="transparent" strokeColor={colors.accent} strokeWidth={1.5} />
-      ))}
-    </>
-  ), [shapes]);
+  const areaLayer = useMemo(() => shapes.map((s, i) => (
+    <Polygon key={i} coordinates={s.coordinates} holes={s.holes} fillColor={AREA} strokeColor={colors.red} strokeWidth={2} lineDashPattern={[6, 5]} />
+  )), [shapes]);
 
   const open = (p: Place) => router.push({ pathname: '/place/[id]', params: { id: p.id } });
   const modeWords = modes.map(m => MODE_META[m].label.toLowerCase()).join(' or ');
+  const what = categories.length ? names(categories.map(label)) : query.trim() || 'Anything';
+  const myId = session?.user.id;
+  const others = group.filter(m => m.user_id !== myId);
+  // "Bars within 15 min by walk or bus, $–$$": bold values in a muted sentence
+  const summary = (lead: string) => (
+    <Text style={styles.summary}>
+      <B>{lead}</B> within <B>{minutes} min</B> by <B>{modeWords}</B>{pin && <> of <B>the dropped pin</B></>}, <B>{priceWords(prices)}</B>
+    </Text>
+  );
 
   return (
-    <View style={ui.root} onLayout={e => setRootH(e.nativeEvent.layout.height)}>
+    <View style={ui.root}>
       <MapView
         ref={map}
         style={StyleSheet.absoluteFill}
@@ -199,7 +183,7 @@ export default function Explore() {
         onLongPress={e => setPin(e.nativeEvent.coordinate)}
       >
         {areaLayer}
-        {pin && <Marker coordinate={pin} pinColor={colors.accent} />}
+        {pin && <Marker coordinate={pin} pinColor={colors.ink} />}
         {list.map((p, i) => (
           <Marker key={`${p.id}-${i}`} coordinate={p.location} onPress={() => open(p)} accessibilityLabel={`${i + 1}. ${p.name}`}
             tracksViewChanges={false}>
@@ -208,47 +192,51 @@ export default function Explore() {
         ))}
       </MapView>
 
-      <Pressable onPress={() => router.push('/group')} style={styles.group} accessibilityRole="button" accessibilityLabel="Group: invite or join">
-        <Icon name="account-plus-outline" size={22} color={colors.ink} />
-        <Text style={ui.bold}>Group</Text>
+      {/* who's searching: just you (plus a dashed + to start a group), or the group's faces */}
+      <Pressable onPress={() => router.push('/group')} style={styles.group} accessibilityRole="button"
+        accessibilityLabel={others.length ? `Group: ${names(['you', ...others.map(m => m.name)])}. Tap to manage` : 'Just you. Start or join a group'}>
+        <View style={styles.avatar}><Text style={[styles.avatarText, { color: colors.bg }]}>{initials(myName(session))}</Text></View>
+        {others.length ? (
+          <>
+            {others.slice(0, 3).map((m, i) => (
+              <View key={m.user_id} style={[styles.avatar, styles.overlap, { backgroundColor: FACES[i % 2] }]}>
+                <Text style={styles.avatarText}>{initials(m.name)}</Text>
+              </View>
+            ))}
+            <Text style={[ui.bold, { fontSize: 14, marginLeft: 4, flexShrink: 1 }]} numberOfLines={1}>{names(['You', ...others.map(m => m.name)])}</Text>
+          </>
+        ) : (
+          <View style={styles.addFace}><Icon name="plus" size={16} color={colors.ink} /></View>
+        )}
       </Pressable>
 
-      {voting > 0 && (
-        <Pressable onPress={() => router.push('/vote')} style={styles.voting} accessibilityRole="button">
-          <Text style={ui.bold}>Picking what's next</Text>
-          <View style={styles.voteBtn}><Text style={styles.voteText}>Vote</Text></View>
-        </Pressable>
-      )}
+      <Pressable onPress={() => fit(shapes)} style={styles.recenter}
+        accessibilityRole="button" accessibilityLabel={loading ? 'Updating travel area' : 'Recenter on travel area'}>
+        {loading ? <ActivityIndicator size="small" color={colors.ink} /> : <Icon name="crosshairs-gps" size={22} color={colors.ink} />}
+      </Pressable>
 
-      {error && !loading && (
-        <Pressable onPress={() => setRetry(r => r + 1)} disabled={!origin} style={styles.banner} accessibilityRole={origin ? 'button' : undefined}>
-          <Text style={styles.bannerText}>{error}</Text>
-        </Pressable>
-      )}
-
-      {!(places && sheetIndex === 2) && (
-        <Animated.View style={[styles.pills, pillsStyle]} pointerEvents="box-none">
-          <FilterBar
-            loading={loading}
-            modes={modes} onModes={setModes}
-            minutes={minutes} onMinutes={setMinutes}
-            prices={prices} onPrices={setPrices}
-            originIsPin={!!pin} onUseMyLocation={me ? () => setPin(null) : undefined} // no location = no start point to go back to
-            onRecenter={() => fit(shapes)}
-          />
-        </Animated.View>
-      )}
+      <View style={styles.notes} pointerEvents="box-none">
+        {voting > 0 && (
+          <Pressable onPress={() => router.push('/vote')} style={styles.voting} accessibilityRole="button">
+            <Text style={[ui.bold, { color: colors.bg }]}>Picking what's next</Text>
+            <View style={styles.voteBtn}><Text style={styles.voteText}>Vote</Text></View>
+          </Pressable>
+        )}
+        {error && !loading && (
+          <Pressable onPress={() => setRetry(r => r + 1)} disabled={!origin} style={styles.banner} accessibilityRole={origin ? 'button' : undefined}>
+            <Text style={styles.bannerText}>{error}</Text>
+          </Pressable>
+        )}
+      </View>
 
       <BottomSheet
         ref={sheet}
         index={1}
         snapPoints={places ? RESULT_SNAPS : [PEEK]}
         enableDynamicSizing={!places}
-        animatedPosition={sheetTop}
         animatedIndex={sheetIdx}
-        onChange={setSheetIndex}
         backgroundStyle={styles.sheet}
-        handleIndicatorStyle={{ backgroundColor: colors.muted }}
+        handleIndicatorStyle={{ backgroundColor: colors.handle }}
         keyboardBehavior="interactive"
       >
         {places ? (
@@ -259,15 +247,15 @@ export default function Explore() {
             keyExtractor={(p: Place) => p.id}
             contentContainerStyle={styles.listBody}
             ListHeaderComponent={
-              <View style={{ gap: 10, marginBottom: 6 }}>
+              <View style={{ gap: 12, marginBottom: 6 }}>
                 <View style={styles.headRow}>
-                  <Pressable onPress={() => { setPlaces(null); sheet.current?.snapToIndex(1); }} hitSlop={10}
-                    accessibilityRole="button" accessibilityLabel="Back to search">
-                    <Icon name="chevron-left" size={30} color={colors.ink} />
+                  {summary(`${places.length} ${places.length === 1 ? 'spot' : 'spots'}`)}
+                  {/* results belong to these filters, so changing them starts from the search view */}
+                  <Pressable onPress={() => { setPlaces(null); setEditing(true); sheet.current?.snapToIndex(1); }} style={styles.edit}
+                    accessibilityRole="button" accessibilityLabel="Edit search">
+                    <Text style={styles.editText}>Edit</Text>
                   </Pressable>
-                  <Text style={styles.h1}>{places.length} {places.length === 1 ? 'spot' : 'spots'}</Text>
                 </View>
-                <Text style={ui.sub}>Open now, within {minutes} min by {modeWords}</Text>
                 <View style={styles.chips}>
                   {SORTS.map(s => (
                     <Pressable key={s.id} onPress={() => setSort(s.id)} style={[styles.chip, sort === s.id && ui.on]}
@@ -288,34 +276,35 @@ export default function Explore() {
         ) : (
           <BottomSheetView>
             <Animated.View style={[styles.sheetBody, contentStyle]}>
+              <View style={styles.headRow}>
+                {summary(what)}
+                <Pressable onPress={() => setEditing(!editing)} style={styles.edit}
+                  accessibilityRole="button" accessibilityState={{ expanded: editing }}>
+                  <Text style={styles.editText}>{editing ? 'Done' : 'Edit'}</Text>
+                </Pressable>
+              </View>
+              {pin && me && (
+                <Pressable onPress={() => setPin(null)} style={[styles.edit, { alignSelf: 'flex-start', flexDirection: 'row', gap: 6 }]} accessibilityRole="button">
+                  <Icon name="crosshairs-gps" size={16} color={colors.ink} />
+                  <Text style={styles.editText}>Use my location instead</Text>
+                </Pressable>
+              )}
+              {/* picked categories sit in the field like tokens; tap one to take it out */}
               <View style={styles.searchBox}>
-                <Icon name="magnify" size={24} color={colors.muted} />
+                <Icon name="magnify" size={20} color={colors.muted} />
+                {categories.map(id => (
+                  <Pressable key={id} onPress={() => setCategories(categories.filter(x => x !== id))} style={styles.token}
+                    accessibilityRole="button" accessibilityLabel={`Remove ${label(id)}`}>
+                    <Text style={styles.tokenText}>{label(id)}</Text>
+                    <Icon name="close" size={14} color={colors.bg} />
+                  </Pressable>
+                ))}
                 <BottomSheetTextInput
                   value={query} onChangeText={setQuery} onSubmitEditing={search} returnKeyType="search" maxLength={100}
-                  placeholder="Search a place or category" placeholderTextColor={colors.muted} style={styles.input}
+                  placeholder={categories.length ? 'Add a vibe, dish or name' : 'What are you in the mood for?'}
+                  placeholderTextColor={colors.muted} style={styles.input}
                 />
               </View>
-              {categories.length > 0 && (
-                // picked categories get their own row so they're all visible at a glance
-                <View style={[styles.chips, { flexWrap: 'wrap' }]}>
-                  {categories.map(id => {
-                    const c = CATEGORIES.find(x => x.id === id)!;
-                    return (
-                      <Pressable key={id} onPress={() => setCategories(categories.filter(x => x !== id))} style={[styles.chip, ui.on]}
-                        accessibilityRole="button" accessibilityLabel={`Remove ${c.label}`}>
-                        <Icon name={c.icon} size={18} color={colors.bg} />
-                        <Text style={[styles.chipText, { color: colors.bg, fontWeight: '600' }]}>{c.label}</Text>
-                        <Icon name="close-circle" size={18} color={colors.bg} />
-                      </Pressable>
-                    );
-                  })}
-                  {categories.length > 1 && (
-                    <Pressable onPress={() => setCategories([])} style={styles.clear} hitSlop={8} accessibilityRole="button">
-                      <Text style={[styles.chipText, { fontWeight: '600' }]}>Clear all</Text>
-                    </Pressable>
-                  )}
-                </View>
-              )}
               {categories.length < CATEGORIES.length && (
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                   {CATEGORIES.filter(c => !categories.includes(c.id)).map(c => (
@@ -327,11 +316,13 @@ export default function Explore() {
                   ))}
                 </ScrollView>
               )}
+              {editing && <Filters modes={modes} onModes={setModes} minutes={minutes} onMinutes={setMinutes} prices={prices} onPrices={setPrices} />}
               {searchError && <Text style={ui.sub}>{searchError}</Text>}
               <Pressable onPress={search} disabled={!origin || searching} style={[ui.cta, !origin && { opacity: 0.5 }]}
                 accessibilityRole="button" accessibilityLabel={searching ? 'Searching' : undefined}>
-                {searching ? <ActivityIndicator color={colors.bg} /> : <Text style={ui.ctaText}>Show All Spots</Text>}
+                {searching ? <ActivityIndicator color={colors.bg} /> : <Text style={ui.ctaText}>Show spots</Text>}
               </Pressable>
+              {editing && <Text style={[ui.small, { textAlign: 'center' }]}>Long-press anywhere on the map to search from there.</Text>}
             </Animated.View>
           </BottomSheetView>
         )}
@@ -340,44 +331,58 @@ export default function Explore() {
   );
 }
 
+const B = ({ children }: { children: React.ReactNode }) => <Text style={{ color: colors.ink, fontWeight: '700' }}>{children}</Text>;
+const FACES = ['#FFC845', '#8FCAE6'];
+
 const styles = StyleSheet.create({
   group: {
-    position: 'absolute', top: 60, right: 16, flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: colors.white, borderRadius: 22, paddingHorizontal: 16, height: 44, ...shadow,
+    position: 'absolute', top: 60, left: 16, maxWidth: '75%', flexDirection: 'row', alignItems: 'center',
+    backgroundColor: colors.white, borderRadius: 24, height: 48, paddingLeft: 6, paddingRight: 12, ...shadow,
   },
+  avatar: {
+    width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: colors.white,
+    backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center',
+  },
+  overlap: { marginLeft: -10 },
+  avatarText: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  addFace: {
+    width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.edge,
+    marginLeft: 4, alignItems: 'center', justifyContent: 'center',
+  },
+  recenter: {
+    position: 'absolute', top: 60, right: 16, width: 48, height: 48, borderRadius: 24,
+    backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', ...shadow,
+  },
+  notes: { position: 'absolute', top: 120, left: 16, right: 16, gap: 8, alignItems: 'flex-start' },
   voting: {
-    position: 'absolute', top: 60, left: 16, flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: colors.white, borderRadius: 22, paddingLeft: 16, paddingRight: 4, height: 44, ...shadow,
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: colors.accent, borderRadius: 22, paddingLeft: 16, paddingRight: 4, height: 44, ...shadow,
   },
-  voteBtn: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.accent, justifyContent: 'center' },
-  voteText: { color: colors.bg, fontSize: 15, fontWeight: '700' },
-  banner: {
-    position: 'absolute', top: 116, alignSelf: 'center', maxWidth: '90%',
-    backgroundColor: colors.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, ...shadow,
-  },
+  voteBtn: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.bg, justifyContent: 'center' },
+  voteText: { color: colors.ink, fontSize: 15, fontWeight: '700' },
+  banner: { alignSelf: 'center', backgroundColor: colors.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, ...shadow },
   bannerText: { color: colors.ink, fontSize: 14, textAlign: 'center' },
-  pills: { position: 'absolute', left: 16, right: 16 },
   pin: {
     width: 28, height: 28, borderRadius: 14, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.bg,
     alignItems: 'center', justifyContent: 'center',
   },
   pinText: { color: colors.bg, fontWeight: '700', fontSize: 13 },
-  sheet: { backgroundColor: colors.bg, borderRadius: 24 },
-  sheetBody: { paddingHorizontal: 20, paddingBottom: 20, gap: 12 }, // bottom gap = side margin
-  listBody: { paddingHorizontal: 20, paddingBottom: 24 },
+  sheet: { backgroundColor: colors.bg, borderRadius: 28 },
+  sheetBody: { paddingHorizontal: 16, paddingBottom: 16, gap: 14 },
+  listBody: { paddingHorizontal: 16, paddingBottom: 24 },
+  headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  summary: { flex: 1, fontSize: 20, lineHeight: 26, color: colors.muted },
+  edit: { height: 44, borderRadius: 22, paddingHorizontal: 14, backgroundColor: colors.field, alignItems: 'center', justifyContent: 'center' },
+  editText: { fontSize: 14, fontWeight: '600', color: colors.ink },
   searchBox: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, paddingHorizontal: 14,
-    borderRadius: 14, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.white,
+    flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingVertical: 8, paddingLeft: 14, paddingRight: 8,
+    borderRadius: 16, backgroundColor: colors.field, flexWrap: 'wrap',
   },
-  input: { flex: 1, fontSize: 17, color: colors.ink },
+  token: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingLeft: 12, paddingRight: 8, borderRadius: 10, backgroundColor: colors.accent },
+  tokenText: { fontSize: 14, fontWeight: '600', color: colors.bg },
+  input: { flex: 1, minWidth: 120, height: 36, fontSize: 15, color: colors.ink },
   chips: { flexDirection: 'row', gap: 8 },
-  chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14,
-    borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white,
-  },
-  clear: { height: 40, justifyContent: 'center', paddingHorizontal: 4 },
-  chipText: { fontSize: 15, color: colors.ink },
-  headRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -8 },
-  h1: { fontSize: 30, fontWeight: '700', color: colors.ink },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.field },
+  chipText: { fontSize: 14, fontWeight: '600', color: colors.ink },
   rowNum: { position: 'absolute', top: -8, left: -8 },
 });

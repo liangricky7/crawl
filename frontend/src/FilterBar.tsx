@@ -1,153 +1,80 @@
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import type { Mode } from './api';
-import { names } from './format';
-import { colors, shadow, ui } from './theme';
+import { colors, ui } from './theme';
 
-export const MODE_META: Record<Mode, { label: string; icon: keyof typeof Icon.glyphMap }> = {
-  walk: { label: 'Walk', icon: 'walk' },
-  bike: { label: 'Bike', icon: 'bike' },
-  bus: { label: 'Bus', icon: 'bus' },
-  car: { label: 'Car', icon: 'car' },
+// color = the mode's line color when it's switched on (Transit Lines)
+export const MODE_META: Record<Mode, { label: string; icon: keyof typeof Icon.glyphMap; color: string }> = {
+  walk: { label: 'Walk', icon: 'walk', color: colors.red },
+  bike: { label: 'Bike', icon: 'bike', color: '#7A3E9D' },
+  bus: { label: 'Bus', icon: 'bus', color: '#0062B1' },
+  car: { label: 'Car', icon: 'car', color: colors.ink },
 };
 const MODES = Object.keys(MODE_META) as Mode[];
-const PRESETS = [5, 10, 15, 20, 30];
-// approximate: Google priceLevel, not real per-person prices
-const PRICES = [
-  { level: 1, sign: '$', label: 'Cheap', sub: 'Under $10' },
-  { level: 2, sign: '$$', label: 'Middle', sub: '$10 to $25' },
-  { level: 3, sign: '$$$', label: 'Expensive', sub: 'Over $25' },
-];
-type Panel = 'modes' | 'time' | 'price';
+const MINUTES = [5, 10, 15, 20, 25, 30];
 
-type Props = {
-  loading: boolean;
-  modes: Mode[];
-  onModes: (m: Mode[]) => void;
-  minutes: number;
-  onMinutes: (n: number) => void;
-  prices: number[];
-  onPrices: (p: number[]) => void;
-  originIsPin: boolean;
-  onUseMyLocation?: () => void; // unset when there's no device location to go back to
-  onRecenter: () => void;
+// "$–$$", "$ or $$$", "any price"
+export const priceWords = (prices: number[]) => {
+  const d = prices.map(l => '$'.repeat(l));
+  return !d.length || d.length === 3 ? 'any price' : d.length === 1 ? d[0] : `${d[0]}${prices[1] - prices[0] > 1 ? ' or ' : '–'}${d[1]}`;
 };
 
-export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices, onPrices, originIsPin, onUseMyLocation, onRecenter }: Props) {
-  const [open, setOpen] = useState<Panel | null>(null);
-  const toggle = (p: Panel) => setOpen(open === p ? null : p);
-
+// Explore's Edit section: mode circles (each its line color when on), price and time segments
+export function Filters({ modes, onModes, minutes, onMinutes, prices, onPrices }: {
+  modes: Mode[]; onModes: (m: Mode[]) => void; minutes: number; onMinutes: (n: number) => void;
+  prices: number[]; onPrices: (p: number[]) => void;
+}) {
   return (
-    <View style={styles.wrap} pointerEvents="box-none">
-      {open === 'modes' && (
-        <Card title="Getting there" onDone={() => setOpen(null)}>
-          <View style={styles.origin}>
-            <Icon name="map-marker-outline" size={22} color={colors.ink} />
-            <View style={{ flex: 1 }}>
-              <Text style={ui.small}>Starting from</Text>
-              <Text style={ui.bold}>{originIsPin ? 'Dropped pin' : 'Current location'}</Text>
-            </View>
-            {originIsPin && onUseMyLocation
-              ? <Pressable onPress={onUseMyLocation} hitSlop={8}><Text style={ui.bold}>Use mine</Text></Pressable>
-              : <Text style={ui.small}>Long-press map{'\n'}to change</Text>}
-          </View>
-          <ModePicker modes={modes} onModes={onModes} />
-        </Card>
-      )}
-
-      {open === 'time' && (
-        <Card title="How far" subtitle="Travel time" onDone={() => setOpen(null)}>
-          <View style={styles.stepper}>
-            <StepBtn icon="minus" onPress={() => onMinutes(Math.max(5, minutes - 5))} label="Less time" />
-            <Text style={ui.h1}>{minutes} <Text style={styles.unit}>min</Text></Text>
-            <StepBtn icon="plus" onPress={() => onMinutes(Math.min(120, minutes + 5))} label="More time" />
-          </View>
-          <View style={styles.presets}>
-            {PRESETS.map(p => (
-              <Pressable key={p} onPress={() => onMinutes(p)} style={[styles.preset, p === minutes && ui.on]}>
-                <Text style={[ui.bold, p === minutes && { color: colors.bg }]}>{p}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </Card>
-      )}
-
-      {open === 'price' && (
-        <Card title="Price" subtitle="Per person, approximate. Pick as many as you like" onDone={() => setOpen(null)}>
-          <PriceRow sign="Any" label="Any price" sub="No price filter" on={!prices.length} onPress={() => onPrices([])} />
-          {PRICES.map(p => (
-            <PriceRow key={p.level} sign={p.sign} label={p.label} sub={p.sub} on={prices.includes(p.level)}
-              onPress={() => onPrices(prices.includes(p.level) ? prices.filter(x => x !== p.level) : [...prices, p.level].sort())} />
-          ))}
-        </Card>
-      )}
-
+    <View style={{ gap: 12 }}>
       <View style={styles.row}>
-        <Pill active={open === 'modes'} onPress={() => toggle('modes')} label="Travel modes" value={names(modes.map(m => MODE_META[m].label))}>
-          {/* 3+ icons push the recenter button off narrow screens */}
-          {modes.length > 2
-            ? <Text style={[ui.bold, open === 'modes' && { color: colors.bg }]}>{modes.length} modes</Text>
-            : modes.map(m => <Icon key={m} name={MODE_META[m].icon} size={22} color={open === 'modes' ? colors.bg : colors.ink} />)}
-        </Pill>
-        <Pill active={open === 'time'} onPress={() => toggle('time')} label="Travel time" value={`${minutes} minutes`}>
-          <Icon name="clock-outline" size={22} color={open === 'time' ? colors.bg : colors.ink} />
-          <Text style={[ui.bold, open === 'time' && { color: colors.bg }]}>{minutes} min</Text>
-        </Pill>
-        <Pill active={open === 'price'} onPress={() => toggle('price')} label="Price" value={prices.length ? names(prices.map(l => '$'.repeat(l))) : 'Any'}>
-          <Text style={[ui.bold, open === 'price' && { color: colors.bg }]}>
-            {prices.length ? prices.map(l => '$'.repeat(l)).join(' ') : '$'}
-          </Text>
-        </Pill>
-        {/* bottom-right: thumb reach, and clear of the status bar / error banner up top */}
-        <Pressable onPress={onRecenter} style={[styles.square, { marginLeft: 'auto' }]}
-          accessibilityRole="button" accessibilityLabel={loading ? 'Updating travel area' : 'Recenter on travel area'}>
-          {loading ? <ActivityIndicator size="small" color={colors.accent} /> : <Icon name="crosshairs-gps" size={22} color={colors.ink} />}
-        </Pressable>
+        {MODES.map(m => {
+          const on = modes.includes(m);
+          return (
+            <Pressable key={m} onPress={() => toggleMode(modes, m, onModes)} style={[styles.circle, on && { backgroundColor: MODE_META[m].color }]}
+              accessibilityRole="checkbox" accessibilityLabel={MODE_META[m].label} accessibilityState={{ checked: on }}>
+              <Icon name={MODE_META[m].icon} size={22} color={on ? colors.bg : colors.ink} />
+            </Pressable>
+          );
+        })}
+        <View style={[styles.segments, { marginLeft: 'auto' }]}>
+          {[1, 2, 3].map(l => {
+            const on = prices.includes(l);
+            return (
+              <Pressable key={l} onPress={() => onPrices(on ? prices.filter(x => x !== l) : [...prices, l].sort())} style={[styles.segment, on && ui.on]}
+                accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`Price: ${['cheap', 'middle', 'expensive'][l - 1]}`}>
+                <Text style={[styles.segText, on && { color: colors.bg }]}>{'$'.repeat(l)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      {/* ponytail: presets instead of the design's slider, no slider dependency; add one if people want 7 min */}
+      <View style={styles.segments} accessibilityLabel="How far, in minutes">
+        {MINUTES.map(n => (
+          <Pressable key={n} onPress={() => onMinutes(n)} style={[styles.segment, { flex: 1 }, n === minutes && ui.on]}
+            accessibilityRole="radio" accessibilityState={{ selected: n === minutes }} accessibilityLabel={`${n} minutes`}>
+            <Text style={[styles.segText, n === minutes && { color: colors.bg }]}>{n === 30 ? '30 min' : n}</Text>
+          </Pressable>
+        ))}
       </View>
     </View>
   );
 }
 
-// the label replaces the children for VoiceOver, so value says what's picked
-function Pill({ active, onPress, label, value, children }: {
-  active: boolean; onPress: () => void; label: string; value: string; children: React.ReactNode;
-}) {
-  return (
-    <Pressable onPress={onPress} style={[styles.pill, active && ui.on]} accessibilityLabel={label} accessibilityValue={{ text: value }}
-      accessibilityRole="button" accessibilityState={{ expanded: active }}>
-      {children}
-      <Icon name={active ? 'chevron-down' : 'chevron-up'} size={20} color={active ? colors.bg : colors.ink} />
-    </Pressable>
-  );
-}
-
-function PriceRow({ sign, label, sub, on, onPress }: { sign: string; label: string; sub: string; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={[styles.priceRow, on && styles.modeBtnOn]}
-      accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-      <Text style={[ui.bold, { width: 48 }]}>{sign}</Text>
-      <View style={{ flex: 1 }}>
-        <Text style={ui.bold}>{label}</Text>
-        <Text style={ui.small}>{sub}</Text>
-      </View>
-      <Check on={on} />
-    </Pressable>
-  );
-}
+// at least one mode stays selected
+const toggleMode = (modes: Mode[], m: Mode, onModes: (m: Mode[]) => void) => {
+  const next = modes.includes(m) ? modes.filter(x => x !== m) : [...modes, m];
+  if (next.length) onModes(next);
+};
 
 // also the Account tab's default-modes setting
 export function ModePicker({ modes, onModes }: { modes: Mode[]; onModes: (m: Mode[]) => void }) {
-  const toggle = (m: Mode) => {
-    const next = modes.includes(m) ? modes.filter(x => x !== m) : [...modes, m];
-    if (next.length) onModes(next); // at least one mode stays selected
-  };
   return (
     <View style={styles.grid}>
       {MODES.map(m => {
         const on = modes.includes(m);
         return (
-          <Pressable key={m} onPress={() => toggle(m)} style={[styles.modeBtn, on && styles.modeBtnOn]}
+          <Pressable key={m} onPress={() => toggleMode(modes, m, onModes)} style={[styles.modeBtn, on && styles.modeBtnOn]}
             accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
             <Icon name={MODE_META[m].icon} size={24} color={colors.ink} />
             <Text style={[ui.bold, { flex: 1 }]}>{MODE_META[m].label}</Text>
@@ -163,57 +90,17 @@ export function Check({ on }: { on: boolean }) {
   return <View style={[styles.check, on && ui.on]}>{on && <Icon name="check" size={16} color={colors.bg} />}</View>;
 }
 
-function Card({ title, subtitle, onDone, children }: { title: string; subtitle?: string; onDone: () => void; children: React.ReactNode }) {
-  return (
-    <View style={styles.card}>
-      <View style={styles.cardHead}>
-        <View>
-          <Text style={ui.title}>{title}</Text>
-          {subtitle && <Text style={ui.small}>{subtitle}</Text>}
-        </View>
-        <Pressable onPress={onDone} hitSlop={8}><Text style={ui.bold}>Done</Text></Pressable>
-      </View>
-      {children}
-    </View>
-  );
-}
-
-function StepBtn({ icon, onPress, label }: { icon: 'minus' | 'plus'; onPress: () => void; label: string }) {
-  return (
-    <Pressable onPress={onPress} style={styles.stepBtn} accessibilityLabel={label} accessibilityRole="button">
-      <Icon name={icon} size={26} color={colors.ink} />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  wrap: { gap: 12 },
-  row: { flexDirection: 'row', gap: 10 },
-  pill: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 48,
-    borderRadius: 14, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, ...shadow,
-  },
-  square: {
-    width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, ...shadow,
-  },
-  card: { backgroundColor: colors.bg, borderRadius: 20, padding: 18, gap: 14, ...shadow },
-  cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  origin: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: 12, padding: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 2 }, // fits a 360dp phone
+  circle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.field },
+  segments: { flexDirection: 'row', height: 44, borderRadius: 22, padding: 2, gap: 2, backgroundColor: colors.field },
+  segment: { minWidth: 44, paddingHorizontal: 8, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  segText: { fontSize: 14, fontWeight: '700', color: colors.ink },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   modeBtn: {
     flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14,
-    borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white,
-  },
-  priceRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10,
-    borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white,
+    borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.bg,
   },
   modeBtnOn: { borderColor: colors.accent, borderWidth: 2 },
   check: { width: 24, height: 24, borderRadius: 6, borderWidth: 1.5, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.white, borderRadius: 14, padding: 8 },
-  stepBtn: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
-  unit: { fontSize: 18, fontWeight: '400' },
-  presets: { flexDirection: 'row', gap: 8 },
-  preset: { flex: 1, height: 40, borderRadius: 10, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
 });
