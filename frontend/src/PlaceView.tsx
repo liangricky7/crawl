@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { LatLng } from 'react-native-maps';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { Mode, fetchPlace, photo, placeCache } from './api';
 import { removePlace } from './lists';
-import { Outing, Suggestion, getLiveVote, goHereNext, initials, nameOf, removeStop, suggest, unsuggest } from './outings';
+import { goHereNext, initials, nameOf, removeStop, suggest, unsuggest } from './outings';
 import { useSession } from './auth';
+import { useLive } from './live';
 import { MODE_META } from './FilterBar';
 import { fastest, metaPrefix, openLabel } from './format';
 import { SaveSheet } from './SaveSheet';
+import { notice } from './dialog';
 import { colors, ui } from './theme';
 
 // Apple Maps dirflg: d = drive, w = walk, r = transit (no bike flag; Maps picks)
@@ -30,14 +32,9 @@ export function PlaceView({ id, list, outing, onGoHere, onSuggested, onRemoved }
   const [suggesting, setSuggesting] = useState<string | null>(null); // 'busy', or why it failed
   // solo: Go Here Next. In a group the vote picks the next stop: members suggest, the owner can do both (their call)
   const me = useSession()?.user.id;
-  const [group, setGroup] = useState<Outing | null>(); // undefined while loading: no buttons yet
-  const [pick, setPick] = useState<Suggestion>(); // this place, if it's up for the vote
-  useEffect(() => {
-    getLiveVote().then(({ outing, picks }) => {
-      setPick(picks.find(s => s.place_id === id));
-      setGroup(outing); // with the vote, so the button doesn't flash Suggest first
-    }, () => setGroup(null));
-  }, [id]); // the database still guards Go Here Next
+  const live = useLive(), picks = live.picks;
+  const group = live.outing === undefined && live.failed ? null : live.outing; // undefined while loading: no buttons yet; the database still guards Go Here Next
+  const pick = picks.find(s => s.place_id === id); // this place, if it's up for the vote
   const others = group?.members.filter(m => m.user_id !== me) ?? [];
   const inGroup = others.length > 0;
   const [shown, setShown] = useState(2); // photos loaded so far: each one is a billed Photo call
@@ -49,7 +46,7 @@ export function PlaceView({ id, list, outing, onGoHere, onSuggested, onRemoved }
       {failed === 404 ? <Text style={ui.sub}>Google no longer lists this place.</Text>
         : failed !== null && <Text style={ui.sub}>Couldn't load this place. Try again later.</Text>}
       {failed === 404 && (list || outing) && (
-        <Pressable onPress={() => (list ? removePlace(list, id) : removeStop(outing!, id)).then(onRemoved, () => Alert.alert("Couldn't remove it. Try again."))} hitSlop={8}>
+        <Pressable onPress={() => (list ? removePlace(list, id) : removeStop(outing!, id)).then(onRemoved, () => notice("Couldn't remove it", 'Try again.'))} hitSlop={8}>
           <Text style={ui.bold}>Remove from this {list ? 'list' : 'outing'}</Text>
         </Pressable>
       )}
@@ -176,7 +173,7 @@ export function PlaceView({ id, list, outing, onGoHere, onSuggested, onRemoved }
       </View>
       <View style={[styles.row, { minHeight: 44, alignItems: 'center' }]}>
         {list && (
-          <Pressable onPress={() => removePlace(list, id).then(onRemoved, () => Alert.alert("Couldn't remove it. Try again."))} hitSlop={8} accessibilityRole="button">
+          <Pressable onPress={() => removePlace(list, id).then(onRemoved, () => notice("Couldn't remove it", 'Try again.'))} hitSlop={8} accessibilityRole="button">
             <Text style={[ui.bold, { color: colors.red, fontSize: 14 }]}>Remove from this list</Text>
           </Pressable>
         )}

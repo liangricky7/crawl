@@ -27,8 +27,8 @@ export async function getOutings(): Promise<Outing[]> {
     .order('joined_at', { referencedTable: 'outing_members' }).throwOnError();
   return data.map(toOuting);
 }
-// just the live one, for the sheets that poll it
-export async function getLiveOuting(): Promise<Outing | null> {
+// just the live one (src/live.ts keeps it current)
+async function getLiveOuting(): Promise<Outing | null> {
   const { data } = await supabase.from('outings').select(cols).is('ended_at', null)
     .order('added_at', { referencedTable: 'outing_stops' }).order('joined_at', { referencedTable: 'outing_members' })
     .maybeSingle().throwOnError();
@@ -81,7 +81,7 @@ export async function goHereNext(placeId: string, outingId?: string) {
 // Voting on the next stop (outing_votes migration): suggestions in the live outing, most votes first, with who voted.
 // Adding a stop clears them, so "Go to" the leader is just goHereNext.
 export type Suggestion = { place_id: string; by: string; voters: string[] }; // by = who suggested it
-export async function getVote(outingId: string): Promise<Suggestion[]> {
+async function getVote(outingId: string): Promise<Suggestion[]> {
   const { data } = await supabase.from('outing_suggestions').select('place_id, user_id, outing_votes(user_id)')
     .eq('outing_id', outingId).order('added_at').throwOnError();
   return data.map(s => ({ place_id: s.place_id, by: s.user_id, voters: s.outing_votes.map(v => v.user_id) }))
