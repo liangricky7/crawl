@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { LatLng, Marker, Polygon } from 'react-native-maps';
-import BottomSheet, { BottomSheetFlatList, BottomSheetTextInput, BottomSheetView } from '@gorhom/bottom-sheet';
+import BottomSheet, { BottomSheetFlatList, BottomSheetScrollView, BottomSheetTextInput, BottomSheetView } from '@gorhom/bottom-sheet';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -9,9 +9,10 @@ import { router, useFocusEffect } from 'expo-router';
 import { Category, Mode, Place, Shape, fetchIsochrone, searchPlaces } from '../../../src/api';
 import { defaultModes, myName, useSession } from '../../../src/auth';
 import { Filters, MODE_META, priceWords } from '../../../src/FilterBar';
-import { Member, getLiveOuting, initials, takeNextOrigin, votingNow } from '../../../src/outings';
+import { Outing, Suggestion, getLiveVote, initials, suggest, takeNextOrigin, unsuggest } from '../../../src/outings';
 import { fastest, names } from '../../../src/format';
 import { PlaceRow } from '../../../src/PlaceRow';
+import { PlaceView } from '../../../src/PlaceView';
 import { colors, shadow, ui } from '../../../src/theme';
 
 const AREA = 'rgba(217, 52, 43, 0.10)'; // colors.red, faint
@@ -64,6 +65,7 @@ export default function Explore() {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>('closest');
+  const [openId, setOpenId] = useState<string | null>(null); // a result's details, shown in the sheet over the map
   const [editing, setEditing] = useState(true); // Edit / Done: the mode, price and time controls
 
   // contents follow the sheet's live position: gone only right at the collapsed handle, back the moment it moves up
@@ -73,13 +75,15 @@ export default function Explore() {
   const origin = pin ?? me;
   // Go Here Next / Find Next Spot (outings) hand over where the next search starts
   // and the group's vote on the next stop, if one's going
-  const [voting, setVoting] = useState(0);
-  const [group, setGroup] = useState<Member[]>([]); // the live outing's members, for the pill up top
+  const [live, setLive] = useState<Outing | null>(null); // its members fill the pill up top
+  const [picks, setPicks] = useState<Suggestion[]>([]); // up for the group's vote
+  const [suggesting, setSuggesting] = useState<string | null>(null); // the place being suggested
+  const loadGroup = () => getLiveVote().then(({ outing, picks }) => { setLive(outing); setPicks(picks); },
+    () => { setLive(null); setPicks([]); });
   useFocusEffect(useCallback(() => {
     const o = takeNextOrigin();
     if (o) setPin(o);
-    votingNow().then(setVoting, () => {});
-    getLiveOuting().then(o => setGroup(o?.members ?? []), () => setGroup([]));
+    loadGroup();
   }, []));
   const list = useMemo(() => (places ? sorted(places, sort) : []), [places, sort]);
 
@@ -132,7 +136,7 @@ export default function Explore() {
   // results belong to the area + price they were searched with; searching again is a tap (it costs money).
   // The run counter drops a late response for inputs that have since changed.
   const searchRun = useRef(0);
-  useEffect(() => { searchRun.current++; setPlaces(null); setSearchError(null); }, [origin?.latitude, origin?.longitude, minutes, modes.join(), prices.join()]);
+  useEffect(() => { searchRun.current++; setPlaces(null); setOpenId(null); setSearchError(null); }, [origin?.latitude, origin?.longitude, minutes, modes.join(), prices.join()]);
 
   const search = async () => {
     if (!session || !origin || searching) return; // tabs only show signed in; search is billed
@@ -157,11 +161,21 @@ export default function Explore() {
     <Polygon key={i} coordinates={s.coordinates} holes={s.holes} fillColor={AREA} strokeColor={colors.red} strokeWidth={2} lineDashPattern={[6, 5]} />
   )), [shapes]);
 
-  const open = (p: Place) => router.push({ pathname: '/place/[id]', params: { id: p.id } });
+  // in the sheet, not its own page, so the map and the reachable area stay in view
+  const open = (p: Place) => { setOpenId(p.id); sheet.current?.snapToIndex(1); };
   const modeWords = modes.map(m => MODE_META[m].label.toLowerCase()).join(' or ');
   const what = categories.length ? names(categories.map(label)) : query.trim() || 'Anything';
   const myId = session?.user.id;
+  const group = live?.members ?? [];
   const others = group.filter(m => m.user_id !== myId);
+  // in a group a result goes up for the vote from its row; 3 suggestions each per round (the database caps it)
+  const picksLeft = 3 - picks.filter(s => s.by === myId).length;
+  const toVote = (p: Place, back: boolean) => {
+    setSuggesting(p.id);
+    (back ? unsuggest : suggest)(live!.id, p.id)
+      .catch(e => Alert.alert(e.message))
+      .finally(() => loadGroup().finally(() => setSuggesting(null))); // refresh after errors too: the round may have moved on
+  };
   // "Bars within 15 min by walk or bus, $–$$": bold values in a muted sentence
   const summary = (lead: string) => (
     <Text style={styles.summary}>
@@ -184,10 +198,11 @@ export default function Explore() {
       >
         {areaLayer}
         {pin && <Marker coordinate={pin} pinColor={colors.ink} />}
+        {/* the open one's key changes so it remounts and redraws: pin views aren't tracked */}
         {list.map((p, i) => (
-          <Marker key={`${p.id}-${i}`} coordinate={p.location} onPress={() => open(p)} accessibilityLabel={`${i + 1}. ${p.name}`}
+          <Marker key={`${p.id}-${i}-${p.id === openId}`} coordinate={p.location} onPress={() => open(p)} accessibilityLabel={`${i + 1}. ${p.name}`}
             tracksViewChanges={false}>
-            <View style={styles.pin}><Text style={styles.pinText}>{i + 1}</Text></View>
+            <View style={[styles.pin, p.id === openId && styles.pinOpen]}><Text style={styles.pinText}>{i + 1}</Text></View>
           </Marker>
         ))}
       </MapView>
@@ -199,7 +214,7 @@ export default function Explore() {
         {others.length ? (
           <>
             {others.slice(0, 3).map((m, i) => (
-              <View key={m.user_id} style={[styles.avatar, styles.overlap, { backgroundColor: FACES[i % 2] }]}>
+              <View key={m.user_id} style={[styles.avatar, styles.overlap, { backgroundColor: colors.faces[i % 2] }]}>
                 <Text style={styles.avatarText}>{initials(m.name)}</Text>
               </View>
             ))}
@@ -216,7 +231,7 @@ export default function Explore() {
       </Pressable>
 
       <View style={styles.notes} pointerEvents="box-none">
-        {voting > 0 && (
+        {picks.length > 0 && (
           <Pressable onPress={() => router.push('/vote')} style={styles.voting} accessibilityRole="button">
             <Text style={[ui.bold, { color: colors.bg }]}>Picking what's next</Text>
             <View style={styles.voteBtn}><Text style={styles.voteText}>Vote</Text></View>
@@ -239,7 +254,17 @@ export default function Explore() {
         handleIndicatorStyle={{ backgroundColor: colors.handle }}
         keyboardBehavior="interactive"
       >
-        {places ? (
+        {openId ? (
+          <BottomSheetScrollView style={contentStyle} contentContainerStyle={styles.listBody}>
+            <Pressable onPress={() => setOpenId(null)} style={[styles.edit, { alignSelf: 'flex-start', flexDirection: 'row', gap: 2, paddingLeft: 8, marginBottom: 12 }]}
+              accessibilityRole="button" accessibilityLabel="Back to results">
+              <Icon name="chevron-left" size={20} color={colors.ink} />
+              <Text style={styles.editText}>Results</Text>
+            </Pressable>
+            <PlaceView key={openId} id={openId} onRemoved={() => setOpenId(null)}
+              onGoHere={at => { setOpenId(null); setPin(at); }} onSuggested={() => { loadGroup(); setOpenId(null); }} />
+          </BottomSheetScrollView>
+        ) : places ? (
           <BottomSheetFlatList
             data={list}
             windowSize={3} initialNumToRender={6} // each row's thumbnail is a billed photo call: mount only what's near the screen
@@ -256,22 +281,36 @@ export default function Explore() {
                     <Text style={styles.editText}>Edit</Text>
                   </Pressable>
                 </View>
-                <View style={styles.chips}>
+                <View style={[styles.chips, { alignItems: 'center', flexWrap: 'wrap' }]}>
                   {SORTS.map(s => (
                     <Pressable key={s.id} onPress={() => setSort(s.id)} style={[styles.chip, sort === s.id && ui.on]}
                       accessibilityRole="button" accessibilityState={{ selected: sort === s.id }}>
                       <Text style={[styles.chipText, sort === s.id && { color: colors.bg }]}>{s.label}</Text>
                     </Pressable>
                   ))}
+                  {others.length > 0 && <Text style={styles.left} accessibilityLiveRegion="polite">{picksLeft} of 3 picks left</Text>}
                 </View>
               </View>
             }
             ListEmptyComponent={<Text style={ui.sub}>No open spots found. Try more time, another mode, or another category.</Text>}
             ListFooterComponent={places.length ? <Text style={[ui.google, { marginTop: 12 }]}>Google Maps</Text> : undefined}
-            renderItem={({ item: p, index }: { item: Place; index: number }) => (
-              <PlaceRow p={p} onPress={() => open(p)}
-                badge={<View style={[styles.pin, styles.rowNum]}><Text style={styles.pinText}>{index + 1}</Text></View>} />
-            )}
+            extraData={[picks, suggesting]}
+            renderItem={({ item: p, index }: { item: Place; index: number }) => {
+              if (!others.length) return <PlaceRow p={p} n={index + 1} onPress={() => open(p)} />;
+              // up for the vote already: yours you can take back, a friend's just says so
+              const pick = picks.find(s => s.place_id === p.id), up = !!pick, mine = pick?.by === myId;
+              const full = !up && picksLeft <= 0, off = full || (up && !mine);
+              return (
+                <PlaceRow p={p} n={index + 1} onPress={() => open(p)} action={
+                  <Pressable onPress={() => toVote(p, mine)} disabled={off || !!suggesting} style={[styles.suggest, up && ui.on, full && { borderColor: colors.line }]}
+                    accessibilityRole="button" accessibilityLabel={`${up ? 'Suggested' : 'Suggest'} ${p.name}`}
+                    accessibilityHint={mine ? 'Takes your suggestion back' : undefined} accessibilityState={{ disabled: off }}>
+                    {suggesting === p.id ? <ActivityIndicator size="small" color={colors.ink} />
+                      : <Text style={[styles.suggestText, up && { color: colors.bg }, full && { color: colors.muted }]}>{up ? 'Suggested' : 'Suggest'}</Text>}
+                  </Pressable>
+                } />
+              );
+            }}
           />
         ) : (
           <BottomSheetView>
@@ -332,7 +371,6 @@ export default function Explore() {
 }
 
 const B = ({ children }: { children: React.ReactNode }) => <Text style={{ color: colors.ink, fontWeight: '700' }}>{children}</Text>;
-const FACES = ['#FFC845', '#8FCAE6'];
 
 const styles = StyleSheet.create({
   group: {
@@ -366,6 +404,7 @@ const styles = StyleSheet.create({
     width: 28, height: 28, borderRadius: 14, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.bg,
     alignItems: 'center', justifyContent: 'center',
   },
+  pinOpen: { backgroundColor: colors.red, transform: [{ scale: 1.2 }] },
   pinText: { color: colors.bg, fontWeight: '700', fontSize: 13 },
   sheet: { backgroundColor: colors.bg, borderRadius: 28 },
   sheetBody: { paddingHorizontal: 16, paddingBottom: 16, gap: 14 },
@@ -384,5 +423,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: colors.field },
   chipText: { fontSize: 14, fontWeight: '600', color: colors.ink },
-  rowNum: { position: 'absolute', top: -8, left: -8 },
+  left: { marginLeft: 'auto', fontSize: 12, fontWeight: '600', color: colors.muted },
+  suggest: { height: 40, minWidth: 92, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1.5, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  suggestText: { fontSize: 13, fontWeight: '700', color: colors.ink },
 });
