@@ -13,6 +13,9 @@ export const colors = {
   handle: '#D0D0D0', // sheet grabbers
   red: '#D9342B', // the reachable area, the current stop, the leading vote
   faces: ['#FFC845', '#8FCAE6'], // friends' initials circles, alternating
+  scrim: 'rgba(0, 0, 0, 0.3)', // dims the screen behind a sheet or card
+  dimOnInk: '#BDBDBD', // secondary text on the dark live card
+  fillOnInk: 'rgba(255, 255, 255, 0.12)', // round buttons on the dark live card
 };
 
 export const shadow = {
