@@ -32,7 +32,9 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=../.env node_modules/expo/bin/cli start",
-    "ios": "npm start -- --ios"
+    "ios": "npm start -- --ios",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test src/*.test.ts"
   },
   "private": true
 }
