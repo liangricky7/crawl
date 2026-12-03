@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { signInWithGoogle, supabase } from './auth';
-import { Or, colors, ui } from './theme';
+import { B, Or, colors, ui } from './theme';
 
 // Shown in place of the tabs until there's a session (see app/(tabs)/_layout.tsx). Google, or email + password.
 export function SignIn() {
@@ -36,39 +36,55 @@ export function SignIn() {
   });
 
   return (
-    <KeyboardAvoidingView behavior="padding" style={[ui.root, styles.body]}>
-      <Text style={styles.logo}>Crawl</Text>
-      <Text style={[ui.sub, { textAlign: 'center' }]}>What can you reach from here?</Text>
+    <KeyboardAvoidingView behavior="padding" style={styles.back}>
+      {/* the reachable area around you, the app's one idea */}
+      <View style={styles.top} accessible={false}>
+        <View style={styles.area} />
+        <View style={styles.me} />
+      </View>
+      <View style={styles.sheet}>
+        <View style={{ gap: 4 }}>
+          <Text style={styles.logo} accessibilityRole="header">Crawl</Text>
+          <Text style={styles.tag}>What can you reach from here?</Text>
+        </View>
 
-      <Pressable onPress={google} disabled={busy} style={[ui.ghost, styles.google]} accessibilityRole="button">
-        <Icon name="google" size={22} color={colors.ink} />
-        <Text style={[ui.ghostText, { color: colors.ink }]}>Continue with Google</Text>
-      </Pressable>
+        <Pressable onPress={google} disabled={busy} style={[ui.ghost, { borderColor: colors.line }]} accessibilityRole="button">
+          <Icon name="google" size={20} color={colors.ink} />
+          <Text style={ui.ghostText}>Continue with Google</Text>
+        </Pressable>
 
-      <Or text="or" />
+        <Or text="or with email" />
 
-      <TextInput value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor={colors.muted}
-        autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" style={styles.input} />
-      <TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={colors.muted}
-        secureTextEntry textContentType={creating ? 'newPassword' : 'password'} onSubmitEditing={submit} style={styles.input} />
-      <Pressable onPress={submit} disabled={busy || empty} accessibilityRole="button" style={[ui.cta, empty && { opacity: 0.5 }]}>
-        {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={ui.ctaText}>{creating ? 'Create Account' : 'Sign In'}</Text>}
-      </Pressable>
-      {note && <Text style={[ui.sub, { textAlign: 'center' }]}>{note}</Text>}
+        <TextInput value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor={colors.muted} accessibilityLabel="Email"
+          autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" style={styles.input} />
+        <TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={colors.muted} accessibilityLabel="Password"
+          secureTextEntry textContentType={creating ? 'newPassword' : 'password'} onSubmitEditing={submit} style={styles.input} />
+        <Pressable onPress={submit} disabled={busy || empty} accessibilityRole="button" style={[ui.cta, empty && { opacity: 0.5 }]}>
+          {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={ui.ctaText}>{creating ? 'Create account' : 'Sign in'}</Text>}
+        </Pressable>
+        {note && <Text style={[ui.sub, { textAlign: 'center' }]} accessibilityLiveRegion="polite">{note}</Text>}
 
-      <Pressable onPress={() => { setCreating(!creating); setNote(null); }} hitSlop={8} accessibilityRole="button">
-        <Text style={[ui.bold, { textAlign: 'center' }]}>{creating ? 'Have an account? Sign in' : 'New here? Create an account'}</Text>
-      </Pressable>
+        <Pressable onPress={() => { setCreating(!creating); setNote(null); }} style={styles.swap} accessibilityRole="button">
+          <Text style={ui.sub}>{creating ? 'Have an account? ' : 'New here? '}
+            <B>{creating ? 'Sign in' : 'Create an account'}</B>
+          </Text>
+        </Pressable>
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { justifyContent: 'center', paddingHorizontal: 24, gap: 14 },
-  logo: { fontSize: 44, fontWeight: '800', color: colors.accent, textAlign: 'center' },
-  google: { borderColor: colors.line, backgroundColor: colors.white, marginTop: 20 },
-  input: {
-    height: 52, paddingHorizontal: 14, fontSize: 17, color: colors.ink,
-    borderRadius: 14, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.white,
+  back: { flex: 1, backgroundColor: colors.field },
+  top: { flex: 1, minHeight: 120, alignItems: 'center', justifyContent: 'center' },
+  area: {
+    position: 'absolute', width: 200, height: 170, borderRadius: 90, transform: [{ rotate: '-12deg' }],
+    borderWidth: 2, borderStyle: 'dashed', borderColor: colors.red, backgroundColor: colors.area,
   },
+  me: { width: 20, height: 20, borderRadius: 10, borderWidth: 3, borderColor: colors.white, backgroundColor: colors.red },
+  sheet: { backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20, paddingTop: 28, paddingBottom: 34, gap: 14 },
+  logo: { fontSize: 34, fontWeight: '800', color: colors.ink },
+  tag: { fontSize: 20, fontWeight: '500', color: colors.muted },
+  input: { height: 52, paddingHorizontal: 14, fontSize: 16, color: colors.ink, borderRadius: 14, backgroundColor: colors.field },
+  swap: { height: 44, alignItems: 'center', justifyContent: 'center' },
 });
