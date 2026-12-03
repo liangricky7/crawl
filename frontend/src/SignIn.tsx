@@ -52,7 +52,7 @@ export function SignIn() {
       <TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={colors.muted}
         secureTextEntry textContentType={creating ? 'newPassword' : 'password'} onSubmitEditing={submit} style={styles.input} />
       <Pressable onPress={submit} disabled={busy || empty} accessibilityRole="button" style={[ui.cta, empty && { opacity: 0.5 }]}>
-        {busy ? <ActivityIndicator color={colors.cream} /> : <Text style={ui.ctaText}>{creating ? 'Create Account' : 'Sign In'}</Text>}
+        {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={ui.ctaText}>{creating ? 'Create Account' : 'Sign In'}</Text>}
       </Pressable>
       {note && <Text style={[ui.sub, { textAlign: 'center' }]}>{note}</Text>}
 
@@ -65,8 +65,8 @@ export function SignIn() {
 
 const styles = StyleSheet.create({
   body: { justifyContent: 'center', paddingHorizontal: 24, gap: 14 },
-  logo: { fontSize: 44, fontWeight: '800', color: colors.green, textAlign: 'center' },
-  google: { borderColor: colors.hairline, backgroundColor: colors.white, marginTop: 20 },
+  logo: { fontSize: 44, fontWeight: '800', color: colors.accent, textAlign: 'center' },
+  google: { borderColor: colors.line, backgroundColor: colors.white, marginTop: 20 },
   input: {
     height: 52, paddingHorizontal: 14, fontSize: 17, color: colors.ink,
     borderRadius: 14, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.white,

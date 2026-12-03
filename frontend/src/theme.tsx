@@ -1,27 +1,31 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-// Sampled from docs/design/Home-hi-fi
+// Transit Lines (docs/DECISIONS.md): black and white like a station sign, color only where it means something
 export const colors = {
-  cream: '#FCF9F2',
-  white: '#FFFEFF',
-  green: '#366752',
-  ink: '#111111',
-  muted: '#908C80', // input borders, placeholder text
-  hairline: '#E0DDDC', // chip / pill borders
-  isoMask: 'rgba(54, 103, 82, 0.18)', // brand-green wash over everything you can't reach
+  bg: '#FFFFFF', // screens and sheets
+  white: '#FFFFFF', // buttons floating on the map
+  field: '#F2F2F2', // inputs, unselected chips
+  accent: '#1A1A1A', // main buttons and selected chips; text on it is bg
+  ink: '#1A1A1A',
+  muted: '#55575C', // secondary text, placeholders
+  line: '#EAEAEA', // dividers, card outlines
+  edge: '#8A909B', // outlines that mark a button, 3:1 on white
+  handle: '#D0D0D0', // sheet grabbers
+  isoMask: 'rgba(26, 26, 26, 0.12)', // wash over everything you can't reach
+  red: '#D9342B', // the reachable area, the current stop, the leading vote
 };
 
 export const shadow = {
   shadowColor: '#000',
-  shadowOpacity: 0.15,
-  shadowRadius: 6,
+  shadowOpacity: 0.12,
+  shadowRadius: 10,
   shadowOffset: { width: 0, height: 2 },
   elevation: 4,
 };
 
 // styles shared across screens
 export const ui = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.cream },
+  root: { flex: 1, backgroundColor: colors.bg },
   sub: { fontSize: 15, color: colors.muted },
   h1: { fontSize: 34, fontWeight: '700', color: colors.ink },
   h2: { fontSize: 22, fontWeight: '700', color: colors.ink },
@@ -30,15 +34,15 @@ export const ui = StyleSheet.create({
   section: { fontSize: 17, fontWeight: '600', color: colors.muted, marginTop: 8 },
   bold: { fontSize: 16, fontWeight: '600', color: colors.ink },
   small: { fontSize: 13, color: colors.muted },
-  cta: { height: 56, borderRadius: 16, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
-  ctaText: { color: colors.cream, fontSize: 19, fontWeight: '700' },
+  cta: { height: 56, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  ctaText: { color: colors.bg, fontSize: 17, fontWeight: '700' },
   ghost: { // secondary button next to or under a cta
-    height: 56, borderRadius: 16, borderWidth: 2, borderColor: colors.green, paddingHorizontal: 16,
+    height: 56, borderRadius: 16, borderWidth: 1.5, borderColor: colors.edge, paddingHorizontal: 16,
     flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
   },
-  ghostText: { color: colors.green, fontSize: 17, fontWeight: '700' },
+  ghostText: { color: colors.ink, fontSize: 17, fontWeight: '600' },
   google: { fontSize: 12, color: colors.muted, textAlign: 'center' }, // Google attribution, required where Places data shows
-  on: { backgroundColor: colors.green, borderColor: colors.green }, // selected pill / chip / checkbox
+  on: { backgroundColor: colors.accent, borderColor: colors.accent }, // selected pill / chip / checkbox
 });
 
 // "—— or ——" between two ways to do something
@@ -47,5 +51,5 @@ export const Or = ({ text }: { text: string }) => (
 );
 const or = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  line: { flex: 1, height: 1, backgroundColor: colors.hairline },
+  line: { flex: 1, height: 1, backgroundColor: colors.line },
 });

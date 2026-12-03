@@ -35,9 +35,9 @@ export function PlaceRow({ p, badge, note, onPress, onLongPress }: {
 export const row = StyleSheet.create({
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: colors.hairline,
+    borderBottomWidth: 1, borderBottomColor: colors.line,
   },
-  thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: colors.hairline },
+  thumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: colors.line },
   meta: { fontSize: 14, color: colors.muted },
   metaBold: { fontWeight: '600', color: colors.ink },
 });

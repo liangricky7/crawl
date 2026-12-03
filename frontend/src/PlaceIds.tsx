@@ -46,7 +46,7 @@ export function PlaceIds({ load, remove, place, from, empty }: {
             <Text style={ui.h1}>{name}</Text>
             {ids && <Text style={ui.sub}>{places(ids.length)}</Text>}
             {error && <Text style={ui.sub}>{error}</Text>}
-            {!ids && !error && <ActivityIndicator color={colors.green} />}
+            {!ids && !error && <ActivityIndicator color={colors.accent} />}
           </View>
         }
         ListEmptyComponent={ids ? <Text style={ui.sub}>{empty}</Text> : undefined}

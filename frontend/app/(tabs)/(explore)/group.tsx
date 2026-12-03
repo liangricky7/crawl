@@ -40,7 +40,7 @@ function Invite() {
   const load = usePoll(() => getLiveOuting().then(o => { setLive(o); setError(null); }, () => setError("Couldn't load your outing. Try again.")));
 
   if (error && live === undefined) return <Text style={ui.sub} onPress={load}>{error}</Text>;
-  if (live === undefined) return <ActivityIndicator color={colors.green} />;
+  if (live === undefined) return <ActivityIndicator color={colors.accent} />;
   if (!live) return (
     <>
       {error && <Text style={ui.sub}>{error}</Text>}
@@ -56,12 +56,12 @@ function Invite() {
     <>
       <Pressable onPress={() => Share.share({ message: `Join my outing on Crawl with code ${live.join_code}` })}
         style={[ui.cta, styles.row]} accessibilityRole="button">
-        <Icon name="export-variant" size={24} color={colors.cream} />
+        <Icon name="export-variant" size={24} color={colors.bg} />
         <Text style={ui.ctaText}>Send invite link</Text>
       </Pressable>
       <Or text="Or share a join code" />
       <View style={[styles.row, { gap: 20, alignItems: 'flex-start' }]}>
-        <QRCode value={live.join_code} size={128} backgroundColor={colors.cream} />
+        <QRCode value={live.join_code} size={128} backgroundColor={colors.bg} />
         <View style={{ flex: 1, gap: 8 }}>
           <Text style={ui.bold}>Group Code</Text>
           <Pressable onPress={copy} style={styles.codeBox} accessibilityRole="button" accessibilityLabel={`Copy code ${live.join_code}`}>
@@ -132,7 +132,7 @@ function Join() {
         <Text style={ui.small}>Type your join code provided by a friend, like ABCD-1234</Text>
       </View>
       <Pressable onPress={() => join(code)} disabled={off} accessibilityRole="button" style={[ui.cta, off && styles.off]}>
-        {busy ? <ActivityIndicator color={colors.cream} /> : <Text style={ui.ctaText}>Join Group</Text>}
+        {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={ui.ctaText}>Join Group</Text>}
       </Pressable>
       {note && <Text style={ui.sub}>{note}</Text>}
       <Or text="Or scan a QR code" />
@@ -152,7 +152,7 @@ function Join() {
           }} />
       ) : (
         <Pressable onPress={scan} disabled={busy} style={[ui.cta, styles.row, busy && styles.off]} accessibilityRole="button">
-          <Icon name="qrcode-scan" size={24} color={colors.cream} />
+          <Icon name="qrcode-scan" size={24} color={colors.bg} />
           <Text style={ui.ctaText}>Scan QR Code</Text>
         </Pressable>
       )}
@@ -162,7 +162,7 @@ function Join() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
-  tabs: { flexDirection: 'row', padding: 5, borderRadius: 18, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.hairline },
+  tabs: { flexDirection: 'row', padding: 5, borderRadius: 18, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.line },
   tab: { flex: 1, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tabOn: { backgroundColor: colors.white },
   codeBox: {
@@ -170,8 +170,8 @@ const styles = StyleSheet.create({
     borderRadius: 16, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.white,
   },
   code: { fontSize: 24, fontWeight: '700', color: colors.ink, letterSpacing: 1 },
-  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.hairline, alignItems: 'center', justifyContent: 'center' },
-  seat: { backgroundColor: 'transparent', borderWidth: 2, borderStyle: 'dashed', borderColor: colors.hairline },
+  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  seat: { backgroundColor: 'transparent', borderWidth: 2, borderStyle: 'dashed', borderColor: colors.line },
   input: {
     height: 56, paddingHorizontal: 16, fontSize: 18, color: colors.ink,
     borderRadius: 16, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.white,

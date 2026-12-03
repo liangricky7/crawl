@@ -76,7 +76,7 @@ export default function VoteSheet() {
       </View>
 
       {error && <Text style={ui.sub}>{error}</Text>}
-      {live === undefined && !error && <ActivityIndicator color={colors.green} />}
+      {live === undefined && !error && <ActivityIndicator color={colors.accent} />}
       {live === null && <Text style={ui.sub}>Start or join an outing to vote on stops with your group.</Text>}
       {live && list.length === 0 && <Text style={ui.sub}>No suggestions yet. Open a spot and tap Suggest to Group.</Text>}
 
@@ -101,7 +101,7 @@ export default function VoteSheet() {
                   <Pressable onPress={() => act(() => vote(live!.id, on ? null : s.place_id))} disabled={busy}
                     style={[styles.vote, on && ui.on]} accessibilityRole="button" accessibilityState={{ selected: on }}
                     accessibilityLabel={`${on ? 'Your vote' : 'Vote'}: ${p?.name ?? 'suggested spot'}`}>
-                    <Text style={[styles.voteText, on && { color: colors.cream }]}>{on ? 'Your vote' : 'Vote'}</Text>
+                    <Text style={[styles.voteText, on && { color: colors.bg }]}>{on ? 'Your vote' : 'Vote'}</Text>
                   </Pressable>
                 </View>
                 <View style={styles.bar}>
@@ -148,23 +148,23 @@ export default function VoteSheet() {
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   h1: { fontSize: 30, fontWeight: '700', color: colors.ink },
-  close: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.hairline, alignItems: 'center', justifyContent: 'center' },
-  card: { padding: 14, gap: 10, borderRadius: 18, borderWidth: 1.5, borderColor: colors.hairline, backgroundColor: colors.white },
+  close: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  card: { padding: 14, gap: 10, borderRadius: 18, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.white },
   lead: { borderWidth: 2.5, borderColor: colors.ink },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  thumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: colors.hairline },
+  thumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: colors.line },
   name: { fontSize: 18, fontWeight: '700', color: colors.ink },
-  vote: { height: 44, paddingHorizontal: 16, borderRadius: 14, borderWidth: 2, borderColor: colors.green, justifyContent: 'center' },
-  voteText: { fontSize: 16, fontWeight: '700', color: colors.green },
-  bar: { height: 8, borderRadius: 4, backgroundColor: colors.hairline, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4, backgroundColor: colors.green },
+  vote: { height: 44, paddingHorizontal: 16, borderRadius: 14, borderWidth: 2, borderColor: colors.accent, justifyContent: 'center' },
+  voteText: { fontSize: 16, fontWeight: '700', color: colors.accent },
+  bar: { height: 8, borderRadius: 4, backgroundColor: colors.line, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent },
   avatar: {
-    width: 28, height: 28, borderRadius: 14, backgroundColor: colors.hairline, borderWidth: 2, borderColor: colors.white,
+    width: 28, height: 28, borderRadius: 14, backgroundColor: colors.line, borderWidth: 2, borderColor: colors.white,
     alignItems: 'center', justifyContent: 'center',
   },
   initials: { fontSize: 11, fontWeight: '700', color: colors.ink },
   suggest: {
-    height: 56, borderRadius: 16, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.green,
+    height: 56, borderRadius: 16, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.accent,
     alignItems: 'center', justifyContent: 'center',
   },
 });

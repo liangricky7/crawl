@@ -177,7 +177,7 @@ export default function Explore() {
       )))}
       {shapes.map((s, i) => (
         <Polygon key={i} coordinates={s.coordinates} holes={s.holes}
-          fillColor="transparent" strokeColor={colors.green} strokeWidth={1.5} />
+          fillColor="transparent" strokeColor={colors.accent} strokeWidth={1.5} />
       ))}
     </>
   ), [shapes]);
@@ -199,7 +199,7 @@ export default function Explore() {
         onLongPress={e => setPin(e.nativeEvent.coordinate)}
       >
         {areaLayer}
-        {pin && <Marker coordinate={pin} pinColor={colors.green} />}
+        {pin && <Marker coordinate={pin} pinColor={colors.accent} />}
         {list.map((p, i) => (
           <Marker key={`${p.id}-${i}`} coordinate={p.location} onPress={() => open(p)} accessibilityLabel={`${i + 1}. ${p.name}`}
             tracksViewChanges={false}>
@@ -272,7 +272,7 @@ export default function Explore() {
                   {SORTS.map(s => (
                     <Pressable key={s.id} onPress={() => setSort(s.id)} style={[styles.chip, sort === s.id && ui.on]}
                       accessibilityRole="button" accessibilityState={{ selected: sort === s.id }}>
-                      <Text style={[styles.chipText, sort === s.id && { color: colors.cream }]}>{s.label}</Text>
+                      <Text style={[styles.chipText, sort === s.id && { color: colors.bg }]}>{s.label}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -303,9 +303,9 @@ export default function Explore() {
                     return (
                       <Pressable key={id} onPress={() => setCategories(categories.filter(x => x !== id))} style={[styles.chip, ui.on]}
                         accessibilityRole="button" accessibilityLabel={`Remove ${c.label}`}>
-                        <Icon name={c.icon} size={18} color={colors.cream} />
-                        <Text style={[styles.chipText, { color: colors.cream, fontWeight: '600' }]}>{c.label}</Text>
-                        <Icon name="close-circle" size={18} color={colors.cream} />
+                        <Icon name={c.icon} size={18} color={colors.bg} />
+                        <Text style={[styles.chipText, { color: colors.bg, fontWeight: '600' }]}>{c.label}</Text>
+                        <Icon name="close-circle" size={18} color={colors.bg} />
                       </Pressable>
                     );
                   })}
@@ -330,7 +330,7 @@ export default function Explore() {
               {searchError && <Text style={ui.sub}>{searchError}</Text>}
               <Pressable onPress={search} disabled={!origin || searching} style={[ui.cta, !origin && { opacity: 0.5 }]}
                 accessibilityRole="button" accessibilityLabel={searching ? 'Searching' : undefined}>
-                {searching ? <ActivityIndicator color={colors.cream} /> : <Text style={ui.ctaText}>Show All Spots</Text>}
+                {searching ? <ActivityIndicator color={colors.bg} /> : <Text style={ui.ctaText}>Show All Spots</Text>}
               </Pressable>
             </Animated.View>
           </BottomSheetView>
@@ -349,20 +349,20 @@ const styles = StyleSheet.create({
     position: 'absolute', top: 60, left: 16, flexDirection: 'row', alignItems: 'center', gap: 10,
     backgroundColor: colors.white, borderRadius: 22, paddingLeft: 16, paddingRight: 4, height: 44, ...shadow,
   },
-  voteBtn: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.green, justifyContent: 'center' },
-  voteText: { color: colors.cream, fontSize: 15, fontWeight: '700' },
+  voteBtn: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.accent, justifyContent: 'center' },
+  voteText: { color: colors.bg, fontSize: 15, fontWeight: '700' },
   banner: {
     position: 'absolute', top: 116, alignSelf: 'center', maxWidth: '90%',
-    backgroundColor: colors.cream, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, ...shadow,
+    backgroundColor: colors.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, ...shadow,
   },
   bannerText: { color: colors.ink, fontSize: 14, textAlign: 'center' },
   pills: { position: 'absolute', left: 16, right: 16 },
   pin: {
-    width: 28, height: 28, borderRadius: 14, backgroundColor: colors.green, borderWidth: 2, borderColor: colors.cream,
+    width: 28, height: 28, borderRadius: 14, backgroundColor: colors.accent, borderWidth: 2, borderColor: colors.bg,
     alignItems: 'center', justifyContent: 'center',
   },
-  pinText: { color: colors.cream, fontWeight: '700', fontSize: 13 },
-  sheet: { backgroundColor: colors.cream, borderRadius: 24 },
+  pinText: { color: colors.bg, fontWeight: '700', fontSize: 13 },
+  sheet: { backgroundColor: colors.bg, borderRadius: 24 },
   sheetBody: { paddingHorizontal: 20, paddingBottom: 20, gap: 12 }, // bottom gap = side margin
   listBody: { paddingHorizontal: 20, paddingBottom: 24 },
   searchBox: {
@@ -373,7 +373,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', gap: 8 },
   chip: {
     flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 14,
-    borderRadius: 12, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
+    borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white,
   },
   clear: { height: 40, justifyContent: 'center', paddingHorizontal: 4 },
   chipText: { fontSize: 15, color: colors.ink },
