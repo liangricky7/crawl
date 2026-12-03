@@ -13,6 +13,9 @@ export const MODE_META: Record<Mode, { label: string; icon: keyof typeof Icon.gl
 const MODES = Object.keys(MODE_META) as Mode[];
 const MINUTES = [5, 10, 15, 20, 25, 30];
 
+// "walk or bus"
+export const modeWords = (modes: Mode[]) => modes.map(m => MODE_META[m].label.toLowerCase()).join(' or ');
+
 // "$–$$", "$ or $$$", "any price"
 export const priceWords = (prices: number[]) => {
   const d = prices.map(l => '$'.repeat(l));
@@ -67,18 +70,16 @@ const toggleMode = (modes: Mode[], m: Mode, onModes: (m: Mode[]) => void) => {
   if (next.length) onModes(next);
 };
 
-// also the Account tab's default-modes setting
+// the Profile tab's default modes: line-colored when on, like Explore's circles
 export function ModePicker({ modes, onModes }: { modes: Mode[]; onModes: (m: Mode[]) => void }) {
   return (
-    <View style={styles.grid}>
+    <View style={[styles.row, { gap: 6 }]}>
       {MODES.map(m => {
         const on = modes.includes(m);
         return (
-          <Pressable key={m} onPress={() => toggleMode(modes, m, onModes)} style={[styles.modeBtn, on && styles.modeBtnOn]}
-            accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-            <Icon name={MODE_META[m].icon} size={24} color={colors.ink} />
-            <Text style={[ui.bold, { flex: 1 }]}>{MODE_META[m].label}</Text>
-            <Check on={on} />
+          <Pressable key={m} onPress={() => toggleMode(modes, m, onModes)} style={[styles.modeBtn, on && { backgroundColor: MODE_META[m].color }]}
+            accessibilityRole="checkbox" accessibilityLabel={MODE_META[m].label} accessibilityState={{ checked: on }}>
+            <Icon name={MODE_META[m].icon} size={22} color={on ? colors.bg : colors.ink} />
           </Pressable>
         );
       })}
@@ -96,11 +97,6 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', height: 44, borderRadius: 22, padding: 2, gap: 2, backgroundColor: colors.field },
   segment: { minWidth: 44, paddingHorizontal: 8, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   segText: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  modeBtn: {
-    flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14,
-    borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.bg,
-  },
-  modeBtnOn: { borderColor: colors.accent, borderWidth: 2 },
+  modeBtn: { flex: 1, height: 48, borderRadius: 14, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
   check: { width: 24, height: 24, borderRadius: 6, borderWidth: 1.5, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
 });
