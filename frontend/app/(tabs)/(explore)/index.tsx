@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { LatLng, Marker, Polygon } from 'react-native-maps';
 import BottomSheet, { BottomSheetFlatList, BottomSheetScrollView, BottomSheetTextInput, BottomSheetView } from '@gorhom/bottom-sheet';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -9,10 +9,13 @@ import { router, useFocusEffect } from 'expo-router';
 import { Category, Mode, Place, Shape, fetchIsochrone, searchPlaces } from '../../../src/api';
 import { defaultModes, myName, useSession } from '../../../src/auth';
 import { Filters, MODE_META, priceWords } from '../../../src/FilterBar';
-import { Outing, Suggestion, getLiveVote, initials, suggest, takeNextOrigin, unsuggest } from '../../../src/outings';
+import { initials, suggest, takeNextOrigin, unsuggest } from '../../../src/outings';
+import { refreshLive, useLive } from '../../../src/live';
 import { fastest, names } from '../../../src/format';
+import { LiveCard } from '../../../src/LiveCard';
 import { PlaceRow } from '../../../src/PlaceRow';
 import { PlaceView } from '../../../src/PlaceView';
+import { notice } from '../../../src/dialog';
 import { colors, shadow, ui } from '../../../src/theme';
 
 const AREA = 'rgba(217, 52, 43, 0.10)'; // colors.red, faint
@@ -75,15 +78,12 @@ export default function Explore() {
   const origin = pin ?? me;
   // Go Here Next / Find Next Spot (outings) hand over where the next search starts
   // and the group's vote on the next stop, if one's going
-  const [live, setLive] = useState<Outing | null>(null); // its members fill the pill up top
-  const [picks, setPicks] = useState<Suggestion[]>([]); // up for the group's vote
+  const { outing: live, picks } = useLive(); // its members fill the card up top
   const [suggesting, setSuggesting] = useState<string | null>(null); // the place being suggested
-  const loadGroup = () => getLiveVote().then(({ outing, picks }) => { setLive(outing); setPicks(picks); },
-    () => { setLive(null); setPicks([]); });
   useFocusEffect(useCallback(() => {
     const o = takeNextOrigin();
     if (o) setPin(o);
-    loadGroup();
+    refreshLive(); // cheap insurance if a change was missed
   }, []));
   const list = useMemo(() => (places ? sorted(places, sort) : []), [places, sort]);
 
@@ -173,8 +173,8 @@ export default function Explore() {
   const toVote = (p: Place, back: boolean) => {
     setSuggesting(p.id);
     (back ? unsuggest : suggest)(live!.id, p.id)
-      .catch(e => Alert.alert(e.message))
-      .finally(() => loadGroup().finally(() => setSuggesting(null))); // refresh after errors too: the round may have moved on
+      .catch(e => notice(e.message))
+      .finally(() => refreshLive().finally(() => setSuggesting(null))); // refresh after errors too: the round may have moved on
   };
   // "Bars within 15 min by walk or bus, $–$$": bold values in a muted sentence
   const summary = (lead: string) => (
@@ -207,36 +207,28 @@ export default function Explore() {
         ))}
       </MapView>
 
-      {/* who's searching: just you (plus a dashed + to start a group), or the group's faces */}
-      <Pressable onPress={() => router.push('/group')} style={styles.group} accessibilityRole="button"
-        accessibilityLabel={others.length ? `Group: ${names(['you', ...others.map(m => m.name)])}. Tap to manage` : 'Just you. Start or join a group'}>
-        <View style={styles.avatar}><Text style={[styles.avatarText, { color: colors.bg }]}>{initials(myName(session))}</Text></View>
-        {others.length ? (
-          <>
-            {others.slice(0, 3).map((m, i) => (
-              <View key={m.user_id} style={[styles.avatar, styles.overlap, { backgroundColor: colors.faces[i % 2] }]}>
-                <Text style={styles.avatarText}>{initials(m.name)}</Text>
-              </View>
-            ))}
-            <Text style={[ui.bold, { fontSize: 14, marginLeft: 4, flexShrink: 1 }]} numberOfLines={1}>{names(['You', ...others.map(m => m.name)])}</Text>
-          </>
-        ) : (
-          <View style={styles.addFace}><Icon name="plus" size={16} color={colors.ink} /></View>
-        )}
-      </Pressable>
-
-      <Pressable onPress={() => fit(shapes)} style={styles.recenter}
-        accessibilityRole="button" accessibilityLabel={loading ? 'Updating travel area' : 'Recenter on travel area'}>
-        {loading ? <ActivityIndicator size="small" color={colors.ink} /> : <Icon name="crosshairs-gps" size={22} color={colors.ink} />}
-      </Pressable>
-
-      <View style={styles.notes} pointerEvents="box-none">
-        {picks.length > 0 && (
-          <Pressable onPress={() => router.push('/vote')} style={styles.voting} accessibilityRole="button">
-            <Text style={[ui.bold, { color: colors.bg }]}>Picking what's next</Text>
-            <View style={styles.voteBtn}><Text style={styles.voteText}>Vote</Text></View>
+      <View style={styles.top} pointerEvents="box-none">
+        {/* in a group: the live outing card. Solo: just you, with a dashed + to start or join one, or Outing in progress if
+            your outing is still going (everyone left) so it doesn't run on unseen (not a red dot: that reads as recording) */}
+        {others.length > 0 && <LiveCard live={live!} picks={picks} me={myId} myInitials={initials(myName(session))} />}
+        <View style={styles.topRow} pointerEvents="box-none">
+          {!others.length && (
+            <Pressable onPress={() => router.push('/group')} style={styles.group} accessibilityRole="button"
+              accessibilityLabel={live ? `${live.name} in progress, just you. Invite friends or end it` : 'Just you. Start or join a group'}>
+              <View style={styles.avatar}><Text style={[styles.avatarText, { color: colors.bg }]}>{initials(myName(session))}</Text></View>
+              {live ? (
+                <View style={styles.liveTag}>
+                  <Icon name="map-marker-path" size={18} color={colors.ink} />
+                  <Text style={[ui.bold, { fontSize: 14 }]}>Outing in progress</Text>
+                </View>
+              ) : <View style={styles.addFace}><Icon name="plus" size={16} color={colors.ink} /></View>}
+            </Pressable>
+          )}
+          <Pressable onPress={() => fit(shapes)} style={styles.recenter}
+            accessibilityRole="button" accessibilityLabel={loading ? 'Updating travel area' : 'Recenter on travel area'}>
+            {loading ? <ActivityIndicator size="small" color={colors.ink} /> : <Icon name="crosshairs-gps" size={22} color={colors.ink} />}
           </Pressable>
-        )}
+        </View>
         {error && !loading && (
           <Pressable onPress={() => setRetry(r => r + 1)} disabled={!origin} style={styles.banner} accessibilityRole={origin ? 'button' : undefined}>
             <Text style={styles.bannerText}>{error}</Text>
@@ -262,7 +254,7 @@ export default function Explore() {
               <Text style={styles.editText}>Results</Text>
             </Pressable>
             <PlaceView key={openId} id={openId} onRemoved={() => setOpenId(null)}
-              onGoHere={at => { setOpenId(null); setPin(at); }} onSuggested={() => { loadGroup(); setOpenId(null); }} />
+              onGoHere={at => { setOpenId(null); setPin(at); }} onSuggested={() => { refreshLive(); setOpenId(null); }} />
           </BottomSheetScrollView>
         ) : places ? (
           <BottomSheetFlatList
@@ -373,31 +365,26 @@ export default function Explore() {
 const B = ({ children }: { children: React.ReactNode }) => <Text style={{ color: colors.ink, fontWeight: '700' }}>{children}</Text>;
 
 const styles = StyleSheet.create({
+  top: { position: 'absolute', top: 54, left: 12, right: 12, gap: 8 },
+  topRow: { flexDirection: 'row', alignItems: 'center' },
   group: {
-    position: 'absolute', top: 60, left: 16, maxWidth: '75%', flexDirection: 'row', alignItems: 'center',
+    flexDirection: 'row', alignItems: 'center',
     backgroundColor: colors.white, borderRadius: 24, height: 48, paddingLeft: 6, paddingRight: 12, ...shadow,
   },
   avatar: {
     width: 34, height: 34, borderRadius: 17, borderWidth: 2, borderColor: colors.white,
     backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center',
   },
-  overlap: { marginLeft: -10 },
   avatarText: { fontSize: 12, fontWeight: '700', color: colors.ink },
   addFace: {
     width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.edge,
     marginLeft: 4, alignItems: 'center', justifyContent: 'center',
   },
+  liveTag: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 8 },
   recenter: {
-    position: 'absolute', top: 60, right: 16, width: 48, height: 48, borderRadius: 24,
+    marginLeft: 'auto', width: 48, height: 48, borderRadius: 24,
     backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', ...shadow,
   },
-  notes: { position: 'absolute', top: 120, left: 16, right: 16, gap: 8, alignItems: 'flex-start' },
-  voting: {
-    flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: colors.accent, borderRadius: 22, paddingLeft: 16, paddingRight: 4, height: 44, ...shadow,
-  },
-  voteBtn: { height: 36, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.bg, justifyContent: 'center' },
-  voteText: { color: colors.ink, fontSize: 15, fontWeight: '700' },
   banner: { alignSelf: 'center', backgroundColor: colors.bg, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, ...shadow },
   bannerText: { color: colors.ink, fontSize: 14, textAlign: 'center' },
   pin: {
