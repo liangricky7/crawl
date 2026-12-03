@@ -2,20 +2,22 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { fetchPlace, placeCache } from '../../../src/api';
-import { names, places } from '../../../src/format';
+import { names, stops } from '../../../src/format';
 import { useSession } from '../../../src/auth';
-import { Outing, deleteOuting, endOuting, getOutings, leaveOuting, renameOuting, setNextOrigin, startOuting } from '../../../src/outings';
+import { Outing, deleteOuting, getOutings, isIn, leaveOuting, renameOuting, setNextOrigin } from '../../../src/outings';
 import { confirm } from '../../../src/dialog';
 import { renameOrDelete } from '../../../src/renameOrDelete';
-import { colors, ui } from '../../../src/theme';
+import { Problem, colors, ui } from '../../../src/theme';
 
-// Now (the live outing) and Past. Stop names show only for places loaded this session, like My Lists.
+// The live outing up top (its stops and vote live in Explore), then past ones; stop names only if loaded this session
 const stopName = (id: string, i: number) => placeCache.get(id)?.name ?? `Stop ${i + 1}`;
-// "with Sam and Kim" (everyone else in the group), or nothing when it's just you
-const others = (o: Outing, me?: string) => {
-  const n = o.members.filter(m => m.user_id !== me).map(m => m.name);
-  return n.length ? ` with ${names(n)}` : '';
+const time = (t: string) => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+// "With Sam and Kim" (everyone else who came, even if they left early), or "Just you"
+const who = (o: Outing, me?: string) => {
+  const n = o.everyone.filter(m => m.user_id !== me).map(m => m.name);
+  return n.length ? `With ${names(n)}` : 'Just you';
 };
 
 export default function OutingsScreen() {
@@ -24,103 +26,74 @@ export default function OutingsScreen() {
   const [outings, setOutings] = useState<Outing[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () => getOutings().then(o => { setOutings(o); setError(null); }, () => setError("Couldn't load your outings. Reopen the tab to try again."));
+  const load = () => getOutings().then(o => { setOutings(o); setError(null); }, () => setError("Couldn't load your outings."));
   useFocusEffect(useCallback(() => { load(); }, [])); // Go Here Next adds stops from other tabs
-  const run = (f: () => Promise<unknown>) => f().then(load, () => setError("Couldn't save that. Try again."));
+  const run = (f: () => Promise<unknown>) => f().then(load, () => setError("Couldn't save that."));
 
-  const mine = (o: Outing) => o.user_id === me;
   const open = (o: Outing) => router.push({ pathname: '/outings/[id]', params: { id: o.id, name: o.name } });
-  // members can only leave; the owner renames, ends or deletes (for everyone)
-  const leave = (o: Outing) => confirm(`Leave "${o.name}"?`, "It's removed from your outings. Rejoin with its code while it's live.", 'Leave',
-    () => run(() => leaveOuting(o.id)));
-  const edit = (o: Outing) => !me ? undefined : !mine(o) ? leave(o)
+  // members can only leave; the owner renames or deletes (for everyone)
+  const edit = (o: Outing) => !me ? undefined : o.user_id !== me
+    ? confirm(`Leave "${o.name}"?`, o === live && o.stops.length ? 'It stays in your History.' : "It's removed from your History.", 'Leave',
+      () => run(() => leaveOuting(o.id)))
     : renameOrDelete('outing', o.name, name => run(() => renameOuting(o.id, name)), () => run(() => deleteOuting(o.id)),
       o.members.length > 1 ? 'It goes for everyone in the group.' : undefined);
-  const end = (o: Outing) => confirm('End this outing?', 'It moves to Past.', 'End outing', () => run(() => endOuting(o.id)), 'primary');
-  // search from the last stop (one billed Details call if it isn't loaded), or from wherever Explore is
-  const findNext = async (o: Outing) => {
+  // back to Explore, searching from the last stop (one billed Details call if it isn't loaded)
+  const toExplore = async (o: Outing) => {
     const last = o.stops.at(-1);
     try {
       if (last) setNextOrigin((placeCache.get(last) ?? await fetchPlace(last)).location);
     } catch {} // Explore just keeps its own start point
-    // ponytail: if Explore was left on a place page, this stacks a second map on it; pop Explore to top on blur if that bites
     router.navigate('/');
   };
 
-  const live = outings?.find(o => !o.ended_at);
-  const past = outings?.filter(o => o.ended_at) ?? [];
+  // one you left early is past for you, ending when you left; an outing with no stops isn't kept
+  const live = outings?.find(o => !o.ended_at && isIn(o, me));
+  const past = outings?.filter(o => o !== live && o.stops.length) ?? [];
+  const end = (o: Outing) => o.ended_at ?? o.everyone.find(m => m.user_id === me)?.left_at ?? o.started_at;
   return (
-    <ScrollView style={ui.root} contentContainerStyle={[styles.body, { paddingTop: insets.top + 24 }]}
+    <ScrollView style={ui.root} contentContainerStyle={[styles.body, { paddingTop: insets.top + 16 }]}
       refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>{/* pull for the group's latest stops */}
       <Text style={ui.h1}>History</Text>
-      {error && <Text style={ui.sub}>{error}</Text>}
+      {error && <Problem icon="alert-circle-outline" title={error} body="Check your connection and try again.">
+        <Pressable onPress={load} style={ui.cta} accessibilityRole="button"><Text style={ui.ctaText}>Try again</Text></Pressable>
+      </Problem>}
       {!outings && !error && <ActivityIndicator color={colors.accent} />}
 
-      {outings && <Text style={ui.section}>Now</Text>}
-      {outings && !live && (
-        <View style={[styles.card, styles.empty]}>
-          <Text style={ui.h2}>No outing right now</Text>
-          <Pressable onPress={() => run(startOuting)} style={[ui.cta, { paddingHorizontal: 28 }]} accessibilityRole="button">
-            <Text style={ui.ctaText}>Start an Outing</Text>
-          </Pressable>
-        </View>
-      )}
       {live && (
-        <Pressable onPress={() => open(live)} onLongPress={() => edit(live)} style={[styles.card, styles.live]}
-          accessibilityRole="button" accessibilityHint={mine(live) ? 'Long-press to rename or delete' : 'Long-press to leave'}>
-          <View>
-            <Text style={ui.h2}>{live.name}</Text>
-            <Text style={ui.sub}>Started {new Date(live.started_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}{others(live, me)}</Text>
+        <Pressable onPress={() => toExplore(live)} onLongPress={() => edit(live)} style={styles.live} accessibilityRole="button"
+          accessibilityHint={live.user_id === me ? 'Long-press to rename or delete' : 'Long-press to leave'}>
+          <Icon name="map-marker-path" size={22} color={colors.white} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.liveTitle} numberOfLines={1}>{live.name}</Text>
+            <Text style={styles.liveSub}>Outing in progress · {live.stops.length ? `${stops(live.stops.length)} so far` : 'no stops yet'}</Text>
           </View>
-          {live.stops.length === 0 && <Text style={ui.sub}>Find a spot in Explore and tap Go Here Next on its page. Invite friends from Group on the map.</Text>}
-          {live.stops.map((id, i) => {
-            const here = i === live.stops.length - 1;
-            return (
-              <View key={id} style={styles.stop}>
-                <View style={[styles.dot, here && ui.on]} />
-                <Text style={[ui.bold, { flex: 1 }]} numberOfLines={1}>{stopName(id, i)}</Text>
-                <Text style={ui.sub}>{here ? "You're here" : 'Been'}</Text>
-              </View>
-            );
-          })}
-          <View style={styles.buttons}>
-            {/* with a group, the next stop is a vote */}
-            <Pressable onPress={() => (live.members.length > 1 ? router.navigate('/vote') : findNext(live))} style={[ui.cta, { flex: 1 }]}
-              accessibilityRole="button">
-              <Text style={ui.ctaText}>{live.members.length > 1 ? 'Vote on Next Spot' : 'Find Next Spot'}</Text>
-            </Pressable>
-            {me && (
-              <Pressable onPress={() => (mine(live) ? end(live) : leave(live))} style={ui.ghost} accessibilityRole="button">
-                <Text style={ui.ghostText}>{mine(live) ? 'End' : 'Leave'}</Text>
-              </Pressable>
-            )}
-          </View>
+          <Icon name="chevron-right" size={22} color={colors.white} />
         </Pressable>
       )}
 
-      {past.length > 0 && <Text style={ui.section}>Past</Text>}
+      {outings && !live && !past.length && !error && (
+        <Text style={ui.sub}>Your outings show up here. Start one from Group on the Explore map.</Text>
+      )}
       {past.map(o => (
-        <Pressable key={o.id} onPress={() => open(o)} onLongPress={() => edit(o)} style={[styles.card, { gap: 4 }]}
-          accessibilityRole="button" accessibilityHint={mine(o) ? 'Long-press to rename or delete' : 'Long-press to leave'}>
+        <Pressable key={o.id} onPress={() => open(o)} onLongPress={() => edit(o)} style={styles.card}
+          accessibilityRole="button" accessibilityHint={o.user_id === me ? 'Long-press to rename or delete' : 'Long-press to leave'}>
           <Text style={ui.name}>{o.name}</Text>
-          <Text style={ui.sub}>
-            {new Date(o.started_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, {places(o.stops.length)}{others(o, me)}
+          <Text style={ui.small}>
+            {new Date(o.started_at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · {time(o.started_at)} to {time(end(o))} · {stops(o.stops.length)}
           </Text>
-          {o.stops.some(id => placeCache.has(id)) && (
-            <Text style={ui.sub} numberOfLines={1}>{o.stops.map(stopName).join(', ')}</Text>
-          )}
+          {o.stops.some(id => placeCache.has(id)) && <Text style={ui.small} numberOfLines={1}>{o.stops.map(stopName).join(', ')}</Text>}
+          <Text style={[ui.small, { color: colors.ink, fontWeight: '600' }]}>{who(o, me)}</Text>
         </Pressable>
       ))}
+      {past.length > 0 && <Text style={ui.small}>Long-press an outing to rename, leave or delete it.</Text>}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 20, gap: 12 },
-  card: { padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  empty: { alignItems: 'center', gap: 14, borderStyle: 'dashed', borderColor: colors.muted, backgroundColor: 'transparent', paddingVertical: 28 },
-  live: { gap: 12, borderWidth: 2, borderColor: colors.ink },
-  stop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: colors.accent, backgroundColor: colors.white },
-  buttons: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  body: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
+  live: { height: 64, borderRadius: 18, backgroundColor: colors.ink, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14 },
+  liveTitle: { fontSize: 15, fontWeight: '700', color: colors.white },
+  liveSub: { fontSize: 12, color: colors.dimOnInk },
+  card: { padding: 14, gap: 3, borderRadius: 18, borderWidth: 1.5, borderColor: colors.line },
 });

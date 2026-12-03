@@ -9,7 +9,7 @@ import { colors, ui } from './theme';
 
 // The place page's Save button: a checkbox per list (Saved first), plus making a new list with it.
 export function SaveSheet({ placeId, visible, onClose, onSaved }: {
-  placeId: string; visible: boolean; onClose: () => void; onSaved: (saved: boolean) => void;
+  placeId: string; visible: boolean; onClose: () => void; onSaved?: (saved: boolean) => void;
 }) {
   const [lists, setLists] = useState<List[] | null>(null);
   const [has, setHas] = useState(new Set<string>());
@@ -28,7 +28,7 @@ export function SaveSheet({ placeId, visible, onClose, onSaved }: {
   };
   // also loads while hidden, so the page's bookmark shows whether the place is saved anywhere
   useEffect(() => { load(); }, [visible, placeId]);
-  useEffect(() => { if (lists) onSaved(has.size > 0); }, [has, lists]);
+  useEffect(() => { if (lists) onSaved?.(has.size > 0); }, [has, lists]);
 
   const set = (id: string, on: boolean) => setHas(s => {
     const next = new Set(s);
