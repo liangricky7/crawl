@@ -36,5 +36,8 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "node --test src/*.test.ts"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "react-dom": "$react"
+  }
 }
