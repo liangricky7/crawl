@@ -29,7 +29,7 @@ export function PromptHost() {
           <TextInput ref={input} value={text} onChangeText={setText} selectTextOnFocus onSubmitEditing={ok} style={styles.input} />
           <View style={styles.row}>
             <Pressable onPress={close} hitSlop={8} accessibilityRole="button"><Text style={ui.bold}>Cancel</Text></Pressable>
-            <Pressable onPress={ok} hitSlop={8} accessibilityRole="button"><Text style={[ui.bold, { color: colors.green }]}>OK</Text></Pressable>
+            <Pressable onPress={ok} hitSlop={8} accessibilityRole="button"><Text style={[ui.bold, { color: colors.accent }]}>OK</Text></Pressable>
           </View>
         </View>
       </View>
@@ -39,7 +39,7 @@ export function PromptHost() {
 
 const styles = StyleSheet.create({
   back: { flex: 1, justifyContent: 'center', padding: 32, backgroundColor: 'rgba(0, 0, 0, 0.3)' },
-  box: { backgroundColor: colors.cream, borderRadius: 20, padding: 20, gap: 12 },
+  box: { backgroundColor: colors.bg, borderRadius: 20, padding: 20, gap: 12 },
   input: {
     height: 52, paddingHorizontal: 14, fontSize: 17, color: colors.ink,
     borderRadius: 14, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: colors.white,

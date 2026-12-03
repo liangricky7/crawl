@@ -57,9 +57,9 @@ export default function OutingsScreen() {
   return (
     <ScrollView style={ui.root} contentContainerStyle={[styles.body, { paddingTop: insets.top + 24 }]}
       refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}>{/* pull for the group's latest stops */}
-      <Text style={ui.h1}>Outings</Text>
+      <Text style={ui.h1}>History</Text>
       {error && <Text style={ui.sub}>{error}</Text>}
-      {!outings && !error && <ActivityIndicator color={colors.green} />}
+      {!outings && !error && <ActivityIndicator color={colors.accent} />}
 
       {outings && <Text style={ui.section}>Now</Text>}
       {outings && !live && (
@@ -122,10 +122,10 @@ export default function OutingsScreen() {
 
 const styles = StyleSheet.create({
   body: { padding: 20, gap: 12 },
-  card: { padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white },
+  card: { padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
   empty: { alignItems: 'center', gap: 14, borderStyle: 'dashed', borderColor: colors.muted, backgroundColor: 'transparent', paddingVertical: 28 },
   live: { gap: 12, borderWidth: 2, borderColor: colors.ink },
   stop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: colors.green, backgroundColor: colors.white },
+  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: colors.accent, backgroundColor: colors.white },
   buttons: { flexDirection: 'row', gap: 8, marginTop: 4 },
 });

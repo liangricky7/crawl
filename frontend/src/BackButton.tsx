@@ -18,6 +18,6 @@ export function BackButton() {
 const styles = StyleSheet.create({
   round: {
     position: 'absolute', left: 16, width: 48, height: 48, borderRadius: 24,
-    backgroundColor: colors.cream, alignItems: 'center', justifyContent: 'center', ...shadow,
+    backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', ...shadow,
   },
 });

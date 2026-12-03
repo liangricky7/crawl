@@ -40,7 +40,7 @@ export default function PlaceScreen() {
   if (!p) return (
     <View style={[ui.root, styles.center]}>
       <BackButton />
-      {failed === null && <ActivityIndicator color={colors.green} />}
+      {failed === null && <ActivityIndicator color={colors.accent} />}
       {failed === 404 ? <Text style={ui.sub}>Google no longer lists this place.</Text>
         : failed !== null && <Text style={ui.sub}>Couldn't load this place. Try again later.</Text>}
       {failed === 404 && (list || outing) && (
@@ -80,7 +80,7 @@ export default function PlaceScreen() {
   return (
     <View style={ui.root}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        <View style={{ height: 300, backgroundColor: colors.hairline }}>
+        <View style={{ height: 300, backgroundColor: colors.line }}>
           <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={e => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}>
             {/* only up to the next photo: each one is a billed Photo call */}
@@ -113,19 +113,19 @@ export default function PlaceScreen() {
 
           <View style={styles.ctaRow}>
             <Pressable onPress={directions} style={[ui.cta, styles.ctaRow, { flex: 1 }]} accessibilityRole="button">
-              <Icon name="navigation-variant-outline" size={22} color={colors.cream} />
+              <Icon name="navigation-variant-outline" size={22} color={colors.bg} />
               <Text style={ui.ctaText}>Directions</Text>
             </Pressable>
             <Pressable onPress={() => setSaving(true)} style={styles.save} accessibilityRole="button"
               accessibilityLabel={saved ? 'Saved. Change lists' : 'Save to a list'}>
-              <Icon name={saved ? 'bookmark' : 'bookmark-outline'} size={26} color={colors.green} />
+              <Icon name={saved ? 'bookmark' : 'bookmark-outline'} size={26} color={colors.accent} />
             </Pressable>
           </View>
           {inGroup && (
             <Pressable onPress={toGroup} disabled={suggesting === 'busy'} style={ui.ghost} accessibilityRole="button"
               accessibilityHint="Your group votes on it for the next stop">
-              {suggesting === 'busy' ? <ActivityIndicator color={colors.green} /> : <>
-                <Icon name="vote-outline" size={22} color={colors.green} />
+              {suggesting === 'busy' ? <ActivityIndicator color={colors.accent} /> : <>
+                <Icon name="vote-outline" size={22} color={colors.accent} />
                 <Text style={ui.ghostText}>Suggest to Group</Text>
               </>}
             </Pressable>
@@ -133,8 +133,8 @@ export default function PlaceScreen() {
           {group !== undefined && (!inGroup || group.owner === me) && (
             <Pressable onPress={next} disabled={going === 'busy'} style={ui.ghost} accessibilityRole="button"
               accessibilityHint={inGroup ? 'Skips the vote: adds it to the outing for everyone' : 'Adds it to your outing and searches from here next'}>
-              {going === 'busy' ? <ActivityIndicator color={colors.green} /> : <>
-                <Icon name="map-marker-plus-outline" size={22} color={colors.green} />
+              {going === 'busy' ? <ActivityIndicator color={colors.accent} /> : <>
+                <Icon name="map-marker-plus-outline" size={22} color={colors.accent} />
                 <Text style={ui.ghostText}>Go Here Next</Text>
               </>}
             </Pressable>
@@ -183,11 +183,11 @@ const styles = StyleSheet.create({
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pill: {
     flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 14,
-    borderRadius: 20, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
+    borderRadius: 20, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white,
   },
   ctaRow: { flexDirection: 'row', gap: 8 },
-  save: { width: 56, height: 56, borderRadius: 16, borderWidth: 2, borderColor: colors.green, alignItems: 'center', justifyContent: 'center' },
-  card: { borderRadius: 16, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white, paddingVertical: 4 },
+  save: { width: 56, height: 56, borderRadius: 16, borderWidth: 2, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  card: { borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, paddingVertical: 4 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
-  divider: { borderTopWidth: 1, borderTopColor: colors.hairline },
+  divider: { borderTopWidth: 1, borderTopColor: colors.line },
 });

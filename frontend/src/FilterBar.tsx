@@ -66,7 +66,7 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
           <View style={styles.presets}>
             {PRESETS.map(p => (
               <Pressable key={p} onPress={() => onMinutes(p)} style={[styles.preset, p === minutes && ui.on]}>
-                <Text style={[ui.bold, p === minutes && { color: colors.cream }]}>{p}</Text>
+                <Text style={[ui.bold, p === minutes && { color: colors.bg }]}>{p}</Text>
               </Pressable>
             ))}
           </View>
@@ -87,22 +87,22 @@ export function FilterBar({ loading, modes, onModes, minutes, onMinutes, prices,
         <Pill active={open === 'modes'} onPress={() => toggle('modes')} label="Travel modes" value={names(modes.map(m => MODE_META[m].label))}>
           {/* 3+ icons push the recenter button off narrow screens */}
           {modes.length > 2
-            ? <Text style={[ui.bold, open === 'modes' && { color: colors.cream }]}>{modes.length} modes</Text>
-            : modes.map(m => <Icon key={m} name={MODE_META[m].icon} size={22} color={open === 'modes' ? colors.cream : colors.ink} />)}
+            ? <Text style={[ui.bold, open === 'modes' && { color: colors.bg }]}>{modes.length} modes</Text>
+            : modes.map(m => <Icon key={m} name={MODE_META[m].icon} size={22} color={open === 'modes' ? colors.bg : colors.ink} />)}
         </Pill>
         <Pill active={open === 'time'} onPress={() => toggle('time')} label="Travel time" value={`${minutes} minutes`}>
-          <Icon name="clock-outline" size={22} color={open === 'time' ? colors.cream : colors.ink} />
-          <Text style={[ui.bold, open === 'time' && { color: colors.cream }]}>{minutes} min</Text>
+          <Icon name="clock-outline" size={22} color={open === 'time' ? colors.bg : colors.ink} />
+          <Text style={[ui.bold, open === 'time' && { color: colors.bg }]}>{minutes} min</Text>
         </Pill>
         <Pill active={open === 'price'} onPress={() => toggle('price')} label="Price" value={prices.length ? names(prices.map(l => '$'.repeat(l))) : 'Any'}>
-          <Text style={[ui.bold, open === 'price' && { color: colors.cream }]}>
+          <Text style={[ui.bold, open === 'price' && { color: colors.bg }]}>
             {prices.length ? prices.map(l => '$'.repeat(l)).join(' ') : '$'}
           </Text>
         </Pill>
         {/* bottom-right: thumb reach, and clear of the status bar / error banner up top */}
         <Pressable onPress={onRecenter} style={[styles.square, { marginLeft: 'auto' }]}
           accessibilityRole="button" accessibilityLabel={loading ? 'Updating travel area' : 'Recenter on travel area'}>
-          {loading ? <ActivityIndicator size="small" color={colors.green} /> : <Icon name="crosshairs-gps" size={22} color={colors.ink} />}
+          {loading ? <ActivityIndicator size="small" color={colors.accent} /> : <Icon name="crosshairs-gps" size={22} color={colors.ink} />}
         </Pressable>
       </View>
     </View>
@@ -117,7 +117,7 @@ function Pill({ active, onPress, label, value, children }: {
     <Pressable onPress={onPress} style={[styles.pill, active && ui.on]} accessibilityLabel={label} accessibilityValue={{ text: value }}
       accessibilityRole="button" accessibilityState={{ expanded: active }}>
       {children}
-      <Icon name={active ? 'chevron-down' : 'chevron-up'} size={20} color={active ? colors.cream : colors.ink} />
+      <Icon name={active ? 'chevron-down' : 'chevron-up'} size={20} color={active ? colors.bg : colors.ink} />
     </Pressable>
   );
 }
@@ -160,7 +160,7 @@ export function ModePicker({ modes, onModes }: { modes: Mode[]; onModes: (m: Mod
 }
 
 export function Check({ on }: { on: boolean }) {
-  return <View style={[styles.check, on && ui.on]}>{on && <Icon name="check" size={16} color={colors.cream} />}</View>;
+  return <View style={[styles.check, on && ui.on]}>{on && <Icon name="check" size={16} color={colors.bg} />}</View>;
 }
 
 function Card({ title, subtitle, onDone, children }: { title: string; subtitle?: string; onDone: () => void; children: React.ReactNode }) {
@@ -191,29 +191,29 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10 },
   pill: {
     flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 48,
-    borderRadius: 14, backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.hairline, ...shadow,
+    borderRadius: 14, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, ...shadow,
   },
   square: {
     width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.cream, borderWidth: 1, borderColor: colors.hairline, ...shadow,
+    backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line, ...shadow,
   },
-  card: { backgroundColor: colors.cream, borderRadius: 20, padding: 18, gap: 14, ...shadow },
+  card: { backgroundColor: colors.bg, borderRadius: 20, padding: 18, gap: 14, ...shadow },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   origin: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: 12, padding: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   modeBtn: {
     flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14,
-    borderRadius: 14, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
+    borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white,
   },
   priceRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10,
-    borderRadius: 14, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
+    borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white,
   },
-  modeBtnOn: { borderColor: colors.green, borderWidth: 2 },
+  modeBtnOn: { borderColor: colors.accent, borderWidth: 2 },
   check: { width: 24, height: 24, borderRadius: 6, borderWidth: 1.5, borderColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.white, borderRadius: 14, padding: 8 },
-  stepBtn: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cream },
+  stepBtn: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
   unit: { fontSize: 18, fontWeight: '400' },
   presets: { flexDirection: 'row', gap: 8 },
-  preset: { flex: 1, height: 40, borderRadius: 10, borderWidth: 1, borderColor: colors.hairline, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
+  preset: { flex: 1, height: 40, borderRadius: 10, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
 });

@@ -22,7 +22,7 @@ export default function AccountScreen() {
 
   return (
     <View style={[ui.root, styles.body, { paddingTop: insets.top + 24 }]}>
-      <Text style={styles.h1}>Account</Text>
+      <Text style={styles.h1}>Profile</Text>
       {session && (
         <>
           <Text style={ui.sub}>Signed in as {session.user.email}</Text>

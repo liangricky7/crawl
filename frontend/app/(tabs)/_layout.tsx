@@ -18,16 +18,16 @@ export default function TabsLayout() {
   return (
     <Tabs screenOptions={{
       headerShown: false,
-      tabBarActiveTintColor: colors.green,
-      tabBarInactiveTintColor: colors.ink,
-      tabBarStyle: { backgroundColor: colors.cream, borderTopColor: colors.hairline },
+      tabBarActiveTintColor: colors.ink,
+      tabBarInactiveTintColor: colors.muted,
+      tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.line },
       tabBarLabelStyle: { fontWeight: '600' },
     }}>
       {/* back to the map when you leave, so Go Here Next from another tab doesn't stack a second map */}
-      <Tabs.Screen name="(explore)" options={{ ...tab('Explore', 'magnify'), popToTopOnBlur: true }} />
-      <Tabs.Screen name="outings" options={tab('Outings', 'map-marker-path')} />
-      <Tabs.Screen name="lists" options={tab('My Lists', 'bookmark-outline')} />
-      <Tabs.Screen name="account" options={tab('Account', 'account-outline')} />
+      <Tabs.Screen name="(explore)" options={{ ...tab('Explore', 'compass-outline'), popToTopOnBlur: true }} />
+      <Tabs.Screen name="outings" options={tab('History', 'clock-outline')} />
+      <Tabs.Screen name="lists" options={tab('Lists', 'bookmark-outline')} />
+      <Tabs.Screen name="account" options={tab('Profile', 'account-outline')} />
     </Tabs>
   );
 }

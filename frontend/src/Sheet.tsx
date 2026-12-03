@@ -22,8 +22,8 @@ export function Sheet({ children, onClose }: { children: React.ReactNode; onClos
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.3)' },
   sheet: {
-    backgroundColor: colors.cream, borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28,
     paddingHorizontal: 24, paddingTop: 10, paddingBottom: 24, gap: 18,
   },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.muted, marginBottom: 8 },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.handle, marginBottom: 8 },
 });

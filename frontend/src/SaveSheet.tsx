@@ -66,7 +66,7 @@ export function SaveSheet({ placeId, visible, onClose, onSaved }: {
           <Text style={ui.title}>Save to</Text>
           <Pressable onPress={onClose} hitSlop={8}><Text style={ui.bold}>Done</Text></Pressable>
         </View>
-        {!lists && !error && <ActivityIndicator color={colors.green} />}
+        {!lists && !error && <ActivityIndicator color={colors.accent} />}
         {lists && (
           <View>{/* rows sit flush; Sheet's gap is for sections */}
             {lists.map(l => (

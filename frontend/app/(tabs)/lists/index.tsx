@@ -28,17 +28,17 @@ export default function ListsScreen() {
   return (
     <ScrollView style={ui.root} contentContainerStyle={[styles.body, { paddingTop: insets.top + 24 }]}>
       <View style={styles.head}>
-        <Text style={ui.h1}>My Lists</Text>
+        <Text style={ui.h1}>Lists</Text>
         <Pressable onPress={newList} style={styles.round} accessibilityRole="button" accessibilityLabel="New list">
           <Icon name="plus" size={26} color={colors.ink} />
         </Pressable>
       </View>
       {error && <Text style={ui.sub}>{error}</Text>}
-      {!lists && !error && <ActivityIndicator color={colors.green} />}
+      {!lists && !error && <ActivityIndicator color={colors.accent} />}
 
       {saved && (
         <Pressable onPress={() => open(saved)} style={styles.savedCard} accessibilityRole="button">
-          <Icon name="bookmark" size={32} color={colors.green} />
+          <Icon name="bookmark" size={32} color={colors.accent} />
           <View style={{ flex: 1 }}>
             <Text style={ui.h2}>Saved</Text>
             <Text style={ui.sub}>{places(saved.count)}</Text>
@@ -52,7 +52,7 @@ export default function ListsScreen() {
         {lists?.filter(l => !l.saved).map(l => (
           <Pressable key={l.id} onPress={() => open(l)} onLongPress={() => edit(l)} style={styles.card}
             accessibilityRole="button" accessibilityHint="Long-press to rename or delete">
-            <Icon name="format-list-bulleted" size={28} color={colors.green} />
+            <Icon name="format-list-bulleted" size={28} color={colors.accent} />
             <Text style={ui.name} numberOfLines={2}>{l.name}</Text>
             <Text style={ui.sub}>{places(l.count)}</Text>
           </Pressable>
@@ -71,7 +71,7 @@ export default function ListsScreen() {
 const styles = StyleSheet.create({
   body: { padding: 20, gap: 16 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  round: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.hairline, alignItems: 'center', justifyContent: 'center' },
+  round: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
   savedCard: {
     flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18,
     borderRadius: 16, borderWidth: 2, borderColor: colors.ink, backgroundColor: colors.white,
@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   card: {
     flexBasis: '47%', flexGrow: 1, minHeight: 120, padding: 16, gap: 6,
-    borderRadius: 16, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.white,
+    borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white,
   },
   newCard: { alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', borderColor: colors.muted, backgroundColor: 'transparent' },
 });
