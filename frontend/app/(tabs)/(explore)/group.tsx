@@ -37,7 +37,8 @@ function Live({ live }: { live: Outing }) {
 
   // owner ends it for everyone; a member just leaves
   const done = () => confirm(owner ? 'End the outing?' : 'Leave the outing?',
-    owner ? 'It moves to History for everyone, and the code stops working.' : "You'll stop seeing its stops and votes.",
+    !live.stops.length ? "It has no stops yet, so it won't be saved." // the database drops it (20261202060000)
+      : owner ? 'It moves to History for everyone, and the code stops working.' : "It stays in your History, and you'll stop seeing its votes.",
     owner ? 'End outing' : 'Leave outing', () => (owner ? endOuting : leaveOuting)(live.id)
       .then(() => { refreshLive(); router.back(); }, () => notice(`Couldn't ${owner ? 'end' : 'leave'} it`, 'Try again.')));
 

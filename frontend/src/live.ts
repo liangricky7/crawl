@@ -51,6 +51,8 @@ function listen() {
   // a fresh topic each time: removeChannel finishes later, and reusing the name would hand back the dying channel
   channel = supabase.channel(`live:${key}:${++gen}`)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'outings', filter: `id=eq.${key}` }, () => refreshLive())
+    // ended with no stops: the database deletes it (20261202060000), and members can't see that update any more
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'outings', filter: `id=eq.${key}` }, () => refreshLive())
     .subscribe(s => { if (s === 'SUBSCRIBED') refreshLive(); }); // catch up on anything missed while connecting
 }
 
