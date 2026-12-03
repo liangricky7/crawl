@@ -3,7 +3,7 @@ import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'rea
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { Check } from './FilterBar';
 import { List, addPlace, createList, getLists, listsWith, removePlace } from './lists';
-import { prompt } from './prompt';
+import { prompt } from './dialog';
 import { Sheet } from './Sheet';
 import { colors, ui } from './theme';
 

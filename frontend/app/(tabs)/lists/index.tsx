@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { List, createList, deleteList, getLists, renameList } from '../../../src/lists';
 import { places } from '../../../src/format';
-import { prompt } from '../../../src/prompt';
+import { prompt } from '../../../src/dialog';
 import { renameOrDelete } from '../../../src/renameOrDelete';
 import { colors, ui } from '../../../src/theme';
 

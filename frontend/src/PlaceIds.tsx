@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { placeCache } from './api';
 import { BackButton } from './BackButton';
 import { places } from './format';
 import { PlaceRow, row } from './PlaceRow';
+import { confirm } from './dialog';
 import { colors, ui } from './theme';
 
 // A list's or outing's places (route params: id, name). Rows show full info only for places already seen this
@@ -28,11 +29,8 @@ export function PlaceIds({ load, remove, place, from, empty }: {
   }, [id]));
 
   const open = (placeId: string) => router.push({ pathname: place, params: { id: placeId, [from]: id } } as Href);
-  const drop = (placeId: string) => Alert.alert('Remove this place?', undefined, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Remove', style: 'destructive', onPress: () => remove(id, placeId).then(
-      () => setIds(s => s?.filter(x => x.id !== placeId) ?? null), () => setError("Couldn't remove it. Try again.")) },
-  ]);
+  const drop = (placeId: string) => confirm('Remove this place?', undefined, 'Remove', () => remove(id, placeId).then(
+    () => setIds(s => s?.filter(x => x.id !== placeId) ?? null), () => setError("Couldn't remove it. Try again.")));
 
   return (
     <View style={ui.root}>

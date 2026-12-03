@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { fetchPlace, placeCache } from '../../../src/api';
 import { names, places } from '../../../src/format';
 import { useSession } from '../../../src/auth';
 import { Outing, deleteOuting, endOuting, getOutings, leaveOuting, renameOuting, setNextOrigin, startOuting } from '../../../src/outings';
+import { confirm } from '../../../src/dialog';
 import { renameOrDelete } from '../../../src/renameOrDelete';
 import { colors, ui } from '../../../src/theme';
 
@@ -31,17 +31,12 @@ export default function OutingsScreen() {
   const mine = (o: Outing) => o.user_id === me;
   const open = (o: Outing) => router.push({ pathname: '/outings/[id]', params: { id: o.id, name: o.name } });
   // members can only leave; the owner renames, ends or deletes (for everyone)
-  const leave = (o: Outing) => Alert.alert(`Leave "${o.name}"?`, "It's removed from your outings. Rejoin with its code while it's live.", [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Leave', style: 'destructive', onPress: () => run(() => leaveOuting(o.id)) },
-  ]);
+  const leave = (o: Outing) => confirm(`Leave "${o.name}"?`, "It's removed from your outings. Rejoin with its code while it's live.", 'Leave',
+    () => run(() => leaveOuting(o.id)));
   const edit = (o: Outing) => !me ? undefined : !mine(o) ? leave(o)
     : renameOrDelete('outing', o.name, name => run(() => renameOuting(o.id, name)), () => run(() => deleteOuting(o.id)),
       o.members.length > 1 ? 'It goes for everyone in the group.' : undefined);
-  const end = (o: Outing) => Alert.alert('End this outing?', 'It moves to Past.', [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'End', onPress: () => run(() => endOuting(o.id)) },
-  ]);
+  const end = (o: Outing) => confirm('End this outing?', 'It moves to Past.', 'End outing', () => run(() => endOuting(o.id)), 'primary');
   // search from the last stop (one billed Details call if it isn't loaded), or from wherever Explore is
   const findNext = async (o: Outing) => {
     const last = o.stops.at(-1);
