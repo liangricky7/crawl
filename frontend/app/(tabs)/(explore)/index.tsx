@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { LatLng, Marker, Polygon } from 'react-native-maps';
 import BottomSheet, { BottomSheetFlatList, BottomSheetScrollView, BottomSheetTextInput, BottomSheetView } from '@gorhom/bottom-sheet';
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
@@ -8,7 +8,7 @@ import * as Location from 'expo-location';
 import { router, useFocusEffect } from 'expo-router';
 import { Category, Mode, Place, Shape, fetchIsochrone, searchPlaces } from '../../../src/api';
 import { defaultModes, myName, useSession } from '../../../src/auth';
-import { Filters, MODE_META, priceWords } from '../../../src/FilterBar';
+import { Filters, modeWords, priceWords } from '../../../src/FilterBar';
 import { initials, suggest, takeNextOrigin, unsuggest } from '../../../src/outings';
 import { refreshLive, useLive } from '../../../src/live';
 import { fastest, names } from '../../../src/format';
@@ -16,9 +16,8 @@ import { LiveCard } from '../../../src/LiveCard';
 import { PlaceRow } from '../../../src/PlaceRow';
 import { PlaceView } from '../../../src/PlaceView';
 import { notice } from '../../../src/dialog';
-import { colors, shadow, ui } from '../../../src/theme';
+import { B, Problem, colors, shadow, ui } from '../../../src/theme';
 
-const AREA = 'rgba(217, 52, 43, 0.10)'; // colors.red, faint
 const US_CENTER = { latitude: 39.5, longitude: -98.35, latitudeDelta: 40, longitudeDelta: 40 };
 // index 0 = just the handle (full map), 1 = default open, 2 = list fully up.
 // The search view sizes itself to its content (dynamic sizing adds that height as index 1).
@@ -66,7 +65,7 @@ export default function Explore() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [places, setPlaces] = useState<Place[] | null>(null); // null = not searched yet
   const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<{ limit?: string } | null>(null); // limit: the daily cap's message
   const [sort, setSort] = useState<Sort>('closest');
   const [openId, setOpenId] = useState<string | null>(null); // a result's details, shown in the sheet over the map
   const [editing, setEditing] = useState(true); // Edit / Done: the mode, price and time controls
@@ -93,11 +92,11 @@ export default function Explore() {
   useEffect(() => {
     const locate = async (first: boolean) => {
       const { status } = await (first ? Location.requestForegroundPermissionsAsync() : Location.getForegroundPermissionsAsync());
-      if (status !== 'granted') return first && setError('Location is off. Long-press the map to pick a start point.');
+      if (status !== 'granted') return first && setError(OFF);
       const { coords: c } = await Location.getCurrentPositionAsync({});
       setMe(m => (m && Math.hypot(m.latitude - c.latitude, m.longitude - c.longitude) < 0.001 ? m : { latitude: c.latitude, longitude: c.longitude }));
     };
-    locate(true).catch(() => setError("Couldn't get your location. Long-press the map to pick a start point."));
+    locate(true).catch(() => setError("Couldn't find you just now. Long-press the map to search from any spot."));
     const sub = AppState.addEventListener('change', s => { if (s === 'active') locate(false).catch(() => {}); });
     return () => sub.remove();
   }, []);
@@ -150,7 +149,7 @@ export default function Explore() {
       setSort('closest');
       sheet.current?.snapToIndex(1);
     } catch (e) {
-      if (run === searchRun.current) setSearchError((e as { limit?: string }).limit || "Couldn't load spots. Try again.");
+      if (run === searchRun.current) setSearchError({ limit: (e as { limit?: string }).limit || undefined });
     } finally {
       setSearching(false);
     }
@@ -158,12 +157,12 @@ export default function Explore() {
 
   // built only when the area changes: thousands of outline points shouldn't be resent to the map on every keystroke
   const areaLayer = useMemo(() => shapes.map((s, i) => (
-    <Polygon key={i} coordinates={s.coordinates} holes={s.holes} fillColor={AREA} strokeColor={colors.red} strokeWidth={2} lineDashPattern={[6, 5]} />
+    <Polygon key={i} coordinates={s.coordinates} holes={s.holes} fillColor={colors.area} strokeColor={colors.red} strokeWidth={2} lineDashPattern={[6, 5]} />
   )), [shapes]);
 
+  const editSearch = () => { setPlaces(null); setEditing(true); sheet.current?.snapToIndex(1); };
   // in the sheet, not its own page, so the map and the reachable area stay in view
   const open = (p: Place) => { setOpenId(p.id); sheet.current?.snapToIndex(1); };
-  const modeWords = modes.map(m => MODE_META[m].label.toLowerCase()).join(' or ');
   const what = categories.length ? names(categories.map(label)) : query.trim() || 'Anything';
   const myId = session?.user.id;
   const group = live?.members ?? [];
@@ -179,7 +178,7 @@ export default function Explore() {
   // "Bars within 15 min by walk or bus, $–$$": bold values in a muted sentence
   const summary = (lead: string) => (
     <Text style={styles.summary}>
-      <B>{lead}</B> within <B>{minutes} min</B> by <B>{modeWords}</B>{pin && <> of <B>the dropped pin</B></>}, <B>{priceWords(prices)}</B>
+      <B>{lead}</B> within <B>{minutes} min</B> by <B>{modeWords(modes)}</B>{pin && <> of <B>the dropped pin</B></>}, <B>{priceWords(prices)}</B>
     </Text>
   );
 
@@ -229,8 +228,8 @@ export default function Explore() {
             {loading ? <ActivityIndicator size="small" color={colors.ink} /> : <Icon name="crosshairs-gps" size={22} color={colors.ink} />}
           </Pressable>
         </View>
-        {error && !loading && (
-          <Pressable onPress={() => setRetry(r => r + 1)} disabled={!origin} style={styles.banner} accessibilityRole={origin ? 'button' : undefined}>
+        {error && origin && !loading && ( // no start point at all shows in the sheet instead
+          <Pressable onPress={() => setRetry(r => r + 1)} style={styles.banner} accessibilityRole="button">
             <Text style={styles.bannerText}>{error}</Text>
           </Pressable>
         )}
@@ -268,7 +267,7 @@ export default function Explore() {
                 <View style={styles.headRow}>
                   {summary(`${places.length} ${places.length === 1 ? 'spot' : 'spots'}`)}
                   {/* results belong to these filters, so changing them starts from the search view */}
-                  <Pressable onPress={() => { setPlaces(null); setEditing(true); sheet.current?.snapToIndex(1); }} style={styles.edit}
+                  <Pressable onPress={editSearch} style={styles.edit}
                     accessibilityRole="button" accessibilityLabel="Edit search">
                     <Text style={styles.editText}>Edit</Text>
                   </Pressable>
@@ -284,7 +283,12 @@ export default function Explore() {
                 </View>
               </View>
             }
-            ListEmptyComponent={<Text style={ui.sub}>No open spots found. Try more time, another mode, or another category.</Text>}
+            ListEmptyComponent={
+              <Problem icon="magnify" title={`No ${what === 'Anything' ? 'open spots' : what.toLowerCase()} within ${minutes} min by ${modeWords(modes)}`}
+                body="Try more time, another way to get there, or another category.">
+                <Pressable onPress={editSearch} style={ui.cta} accessibilityRole="button"><Text style={ui.ctaText}>Edit search</Text></Pressable>
+              </Problem>
+            }
             ListFooterComponent={places.length ? <Text style={[ui.google, { marginTop: 12 }]}>Google Maps</Text> : undefined}
             extraData={[picks, suggesting]}
             renderItem={({ item: p, index }: { item: Place; index: number }) => {
@@ -348,7 +352,19 @@ export default function Explore() {
                 </ScrollView>
               )}
               {editing && <Filters modes={modes} onModes={setModes} minutes={minutes} onMinutes={setMinutes} prices={prices} onPrices={setPrices} />}
-              {searchError && <Text style={ui.sub}>{searchError}</Text>}
+              {!origin && error && (
+                <Problem icon="navigation-variant-outline" title="Crawl can't see where you are" body={error}>
+                  {error === OFF && (
+                    <Pressable onPress={() => Linking.openSettings()} style={ui.ghost} accessibilityRole="button">
+                      <Text style={ui.ghostText}>Open Settings</Text>
+                    </Pressable>
+                  )}
+                </Problem>
+              )}
+              {/* "Show spots" below is the try-again */}
+              {searchError && (searchError.limit
+                ? <Problem icon="clock-outline" title="Out of searches for now" body={searchError.limit} />
+                : <Problem icon="alert-circle-outline" title="Couldn't load spots" body="Check your connection. Nothing you picked was lost." />)}
               <Pressable onPress={search} disabled={!origin || searching} style={[ui.cta, !origin && { opacity: 0.5 }]}
                 accessibilityRole="button" accessibilityLabel={searching ? 'Searching' : undefined}>
                 {searching ? <ActivityIndicator color={colors.bg} /> : <Text style={ui.ctaText}>Show spots</Text>}
@@ -362,7 +378,7 @@ export default function Explore() {
   );
 }
 
-const B = ({ children }: { children: React.ReactNode }) => <Text style={{ color: colors.ink, fontWeight: '700' }}>{children}</Text>;
+const OFF = 'Location is off. Turn it on to search from here, or long-press the map to search from any spot.';
 
 const styles = StyleSheet.create({
   top: { position: 'absolute', top: 54, left: 12, right: 12, gap: 8 },
