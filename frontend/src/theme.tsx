@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 
 // Transit Lines (docs/DECISIONS.md): black and white like a station sign, color only where it means something
 export const colors = {
@@ -13,6 +14,9 @@ export const colors = {
   handle: '#D0D0D0', // sheet grabbers
   red: '#D9342B', // the reachable area, the current stop, the leading vote
   faces: ['#FFC845', '#8FCAE6'], // friends' initials circles, alternating
+  swatches: ['#FFC845', '#8FCAE6', '#D9D2E9', '#CFE3D3'], // tell your lists apart, in turn
+  redTint: '#FCE6E4', // behind a problem's icon
+  area: 'rgba(217, 52, 43, 0.10)', // inside the reachable area: red, faint
   scrim: 'rgba(0, 0, 0, 0.3)', // dims the screen behind a sheet or card
   dimOnInk: '#BDBDBD', // secondary text on the dark live card
   fillOnInk: 'rgba(255, 255, 255, 0.12)', // round buttons on the dark live card
@@ -30,11 +34,10 @@ export const shadow = {
 export const ui = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   sub: { fontSize: 15, color: colors.muted },
-  h1: { fontSize: 34, fontWeight: '700', color: colors.ink },
+  h1: { fontSize: 30, fontWeight: '700', color: colors.ink },
   h2: { fontSize: 22, fontWeight: '700', color: colors.ink },
   title: { fontSize: 20, fontWeight: '700', color: colors.ink },
   name: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  section: { fontSize: 17, fontWeight: '600', color: colors.muted, marginTop: 8 },
   bold: { fontSize: 16, fontWeight: '600', color: colors.ink },
   small: { fontSize: 13, color: colors.muted },
   cta: { height: 56, borderRadius: 16, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
@@ -48,6 +51,9 @@ export const ui = StyleSheet.create({
   on: { backgroundColor: colors.accent, borderColor: colors.accent }, // selected pill / chip / checkbox
 });
 
+// a bold value in a muted sentence: "Within <B>15 min</B> by <B>walk</B>"
+export const B = ({ children }: { children: React.ReactNode }) => <Text style={{ color: colors.ink, fontWeight: '700' }}>{children}</Text>;
+
 // "—— or ——" between two ways to do something
 export const Or = ({ text }: { text: string }) => (
   <View style={or.row}><View style={or.line} /><Text style={ui.sub}>{text}</Text><View style={or.line} /></View>
@@ -55,4 +61,24 @@ export const Or = ({ text }: { text: string }) => (
 const or = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   line: { flex: 1, height: 1, backgroundColor: colors.line },
+});
+
+// something went wrong or came back empty: what happened and what to do next; the buttons go in children
+export const Problem = ({ icon, title, body, children }: { icon: keyof typeof Icon.glyphMap; title: string; body: string; children?: React.ReactNode }) => (
+  <View style={{ gap: 14 }}>
+    <View style={problem.row} accessibilityRole="alert">
+      <View style={problem.icon}><Icon name={icon} size={22} color={colors.red} /></View>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text style={problem.title}>{title}</Text>
+        <Text style={problem.body}>{body}</Text>
+      </View>
+    </View>
+    {children}
+  </View>
+);
+const problem = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  icon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.redTint, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 20, fontWeight: '600', color: colors.ink },
+  body: { fontSize: 15, lineHeight: 21, color: colors.muted },
 });
