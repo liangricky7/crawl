@@ -74,14 +74,14 @@ function Invite() {
       <View style={styles.row}>
         {/* the owner taps someone to remove them (a leaked code, a stranger) */}
         {live.members.map(m => live.user_id !== me || m.user_id === me ? (
-          <View key={m.user_id} style={styles.avatar}><Text style={ui.bold}>{initials(m, me)}</Text></View>
+          <View key={m.user_id} style={styles.avatar}><Text style={ui.bold}>{initials(m.name)}</Text></View>
         ) : (
           <Pressable key={m.user_id} style={styles.avatar} accessibilityRole="button" accessibilityLabel={`Remove ${m.name}`}
             onPress={() => Alert.alert(`Remove ${m.name}?`, 'They leave the outing, and the code changes so they can\'t rejoin with it.', [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Remove', style: 'destructive', onPress: () => removeMember(live.id, m.user_id).then(load, () => Alert.alert("Couldn't remove them. Try again.")) },
             ])}>
-            <Text style={ui.bold}>{initials(m, me)}</Text>
+            <Text style={ui.bold}>{initials(m.name)}</Text>
           </Pressable>
         ))}
         {Array.from({ length: empty }, (_, i) => <View key={i} style={[styles.avatar, styles.seat]} />)}

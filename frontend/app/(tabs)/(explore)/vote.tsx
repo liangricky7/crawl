@@ -110,7 +110,7 @@ export default function VoteSheet() {
                 <View style={styles.row}>
                   {s.voters.map((id, i) => {
                     const m = live?.members.find(x => x.user_id === id);
-                    return m && <View key={id} style={[styles.avatar, i > 0 && { marginLeft: -16 }]}><Text style={styles.initials}>{initials(m, me)}</Text></View>;
+                    return m && <View key={id} style={[styles.avatar, i > 0 && { marginLeft: -16 }]}><Text style={styles.initials}>{initials(m.name)}</Text></View>;
                   })}
                   <Text style={ui.sub}>
                     {s.voters.length ? `${s.voters.length} ${s.voters.length === 1 ? 'vote' : 'votes'}${s === leader ? ', leading' : ''}` : 'No votes yet'}

@@ -48,4 +48,6 @@ export function useSession() {
   return session;
 }
 
+// what the database names you in a group (outing_groups migration): full name, else the email before the @
+export const myName = (s: Session | null | undefined) => s?.user.user_metadata.full_name || s?.user.email?.split('@')[0] || '';
 export const defaultModes = (s: Session | null | undefined): Mode[] => s?.user.user_metadata.modes ?? ['car'];
