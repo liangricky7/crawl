@@ -4,7 +4,11 @@ import { supabase } from './auth';
 // An outing is also its group: the owner (user_id) shares join_code, members see it and add stops (see the
 // outing_groups migration). One live outing per person, owned or joined; stops are place IDs in the order added.
 export type Member = { user_id: string; name: string };
-export const initials = (m: Member, me?: string) => (m.user_id === me ? 'ME' : m.name.slice(0, 2).toUpperCase());
+// "Sam Lee" or sam.lee → SL, "Kim" → KI (not ME for you: it reads as M.E.)
+export const initials = (name: string) => {
+  const w = name.split(/[\s._-]+/).filter(Boolean);
+  return (w.length > 1 ? w[0][0] + w[1][0] : name.slice(0, 2)).toUpperCase();
+};
 // "you", a member's name, or undefined for someone who left
 export const nameOf = (members: Member[], uid: string, me?: string) => (uid === me ? 'you' : members.find(m => m.user_id === uid)?.name);
 export type Outing = {
