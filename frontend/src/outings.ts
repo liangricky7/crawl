@@ -11,14 +11,19 @@ export const initials = (name: string) => {
 };
 // "you", a member's name, or undefined for someone who left
 export const nameOf = (members: Member[], uid: string, me?: string) => (uid === me ? 'you' : members.find(m => m.user_id === uid)?.name);
+// members: who's in it now; everyone: also who left early (left_at), for History
 export type Outing = {
   id: string; user_id: string; name: string; started_at: string; ended_at: string | null; join_code: string;
-  stops: string[]; members: Member[];
+  stops: string[]; members: Member[]; everyone: (Member & { left_at: string | null })[];
 };
 
-const cols = 'id, user_id, name, started_at, ended_at, join_code, outing_stops(place_id), outing_members(user_id, name)';
-type Row = Omit<Outing, 'stops' | 'members'> & { outing_stops: { place_id: string }[]; outing_members: Member[] };
-const toOuting = ({ outing_stops, outing_members, ...o }: Row): Outing => ({ ...o, stops: outing_stops.map(s => s.place_id), members: outing_members });
+const cols = 'id, user_id, name, started_at, ended_at, join_code, outing_stops(place_id), outing_members(user_id, name, left_at)';
+type Row = Omit<Outing, 'stops' | 'members' | 'everyone'> & { outing_stops: { place_id: string }[]; outing_members: Outing['everyone'] };
+const toOuting = ({ outing_stops, outing_members, ...o }: Row): Outing =>
+  ({ ...o, stops: outing_stops.map(s => s.place_id), members: outing_members.filter(m => !m.left_at), everyone: outing_members });
+const myId = async () => (await supabase.auth.getSession()).data.session?.user.id;
+// you're still in it: one you left early stays in History but isn't your live outing
+export const isIn = (o: Outing, me?: string) => o.members.some(m => m.user_id === me);
 
 // newest first, so the live one (if any) is at the top
 export async function getOutings(): Promise<Outing[]> {
@@ -29,10 +34,16 @@ export async function getOutings(): Promise<Outing[]> {
 }
 // just the live one (src/live.ts keeps it current)
 async function getLiveOuting(): Promise<Outing | null> {
-  const { data } = await supabase.from('outings').select(cols).is('ended_at', null)
+  const [{ data }, me] = await Promise.all([supabase.from('outings').select(cols).is('ended_at', null)
     .order('added_at', { referencedTable: 'outing_stops' }).order('joined_at', { referencedTable: 'outing_members' })
-    .maybeSingle().throwOnError();
-  return data && toOuting(data);
+    .throwOnError(), myId()]);
+  return data.map(toOuting).find(o => isIn(o, me)) ?? null;
+}
+// its id, or undefined
+async function liveOutingId() {
+  const { data } = await supabase.from('outings').select('id, outing_members!inner(user_id)').is('ended_at', null)
+    .eq('outing_members.user_id', await myId()).is('outing_members.left_at', null).maybeSingle().throwOnError();
+  return data?.id as string | undefined;
 }
 
 // a friend's code, typed or scanned; the error says why it failed
@@ -45,9 +56,8 @@ export async function joinOuting(code: string) {
 // the owner's: they leave the group and the code changes, so they can't rejoin with it
 export const removeMember = async (id: string, uid: string) =>
   void (await supabase.rpc('remove_member', { o: id, uid }).throwOnError());
-// row-level security only lets you delete your own row
-export const leaveOuting = async (id: string) =>
-  void (await supabase.from('outing_members').delete().eq('outing_id', id).throwOnError());
+// once it has a stop you stay in its History, else you're just gone (leave_outing in 20261202060000)
+export const leaveOuting = async (id: string) => void (await supabase.rpc('leave_outing', { o: id }).throwOnError());
 // codes look like K7QM-3XPA: finds one in a scanned QR or pasted invite, or typed without the dash
 export const findCode = (text: string) => {
   const t = text.toUpperCase(), c = t.replace(/[^A-Z0-9]/g, '');
@@ -60,11 +70,13 @@ export async function startOuting(): Promise<string> {
   const { data, error } = await supabase.from('outings').insert({ name }).select('id').single();
   if (!error) return data.id;
   if (error.code !== '23505') throw error; // 23505 = one is already live (double tap, other device, joined one): use that one
-  return (await supabase.from('outings').select('id').is('ended_at', null).single().throwOnError()).data.id;
+  const id = await liveOutingId();
+  if (!id) throw error;
+  return id;
 }
 
 // the live outing, starting one if there isn't (solo Go Here Next only)
-const liveId = async () => (await supabase.from('outings').select('id').is('ended_at', null).maybeSingle().throwOnError()).data?.id ?? startOuting();
+const liveId = async () => (await liveOutingId()) ?? startOuting();
 
 // "Go Here Next": adds the place to the group outing the screen showed, else the live one, starting one if there isn't.
 // A group's id is checked first: if it ended meanwhile, a late tap fails instead of landing in a new solo outing
@@ -121,13 +133,13 @@ export const vote = async (outingId: string, placeId: string | null) => void (aw
 // stops in the order visited. In a group each says who picked it (who suggested it, else who added it); the owner
 // removes any stop, a member only their own while it's live (the database checks the same).
 export async function stopsOf(outingId: string) {
-  const me = (await supabase.auth.getSession()).data.session?.user.id;
-  const o = (await supabase.from('outings').select('user_id, ended_at, outing_members(user_id, name), outing_stops(place_id, user_id)')
+  const me = await myId();
+  const o = (await supabase.from('outings').select('user_id, ended_at, outing_members(user_id, name, left_at), outing_stops(place_id, user_id)')
     .eq('id', outingId).order('added_at', { referencedTable: 'outing_stops' }).single().throwOnError()).data;
   return o.outing_stops.map(s => {
     const who = nameOf(o.outing_members, s.user_id, me);
     return { id: s.place_id, note: o.outing_members.length > 1 && who ? `Picked by ${who}` : undefined,
-      locked: o.user_id !== me && (s.user_id !== me || !!o.ended_at) };
+      locked: o.user_id !== me && (s.user_id !== me || !!o.ended_at || !!o.outing_members.find(m => m.user_id === me)?.left_at) };
   });
 }
 export const endOuting = async (id: string) =>
