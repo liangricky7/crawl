@@ -93,22 +93,26 @@ export function winner(list: Suggestion[], members: number) {
   const [a, b] = list, total = list.reduce((t, s) => t + s.voters.length, 0);
   return a && (a.voters.length * 2 > members || (total === members && a.voters.length > (b?.voters.length ?? 0))) ? a : undefined;
 }
-// your live outing's id, owner and group size, so a place page shows Go Here Next and/or Suggest to Group
-export async function liveGroup() {
-  const o = (await supabase.from('outings').select('id, user_id, outing_members(count)').is('ended_at', null).maybeSingle().throwOnError()).data;
-  return o && { id: o.id, owner: o.user_id, size: o.outing_members[0]?.count ?? 1 };
+// the live outing and, in a group, what's up for its vote
+export async function getLiveVote() {
+  const outing = await getLiveOuting();
+  return { outing, picks: outing && outing.members.length > 1 ? await getVote(outing.id) : [] };
 }
-// from a place page, to the group outing it showed (never starts one). Suggesting it is your vote for it
-// (moving any vote you'd cast), even if someone else suggested it first.
+// puts a place up for the live group's vote (never starts one). Suggesting it is your vote for it
+// (moving any vote you'd cast), even if someone else suggested it first. Errors read as messages for the user.
 export async function suggest(outing_id: string, placeId: string) {
   const { error } = await supabase.from('outing_suggestions').upsert({ outing_id, place_id: placeId }, { ignoreDuplicates: true });
+  if (error?.message.includes('swaps')) throw new Error("You've changed your picks too often this round. Vote for one instead.");
   if (error?.code === '23514') throw new Error("You've suggested 3 spots this round. Vote for one instead.");
-  if (error) throw error;
-  await vote(outing_id, placeId);
+  if (error) throw new Error("Couldn't suggest it. Try again.");
+  await vote(outing_id, placeId).catch(() => { throw new Error("Couldn't suggest it. Try again."); });
 }
-// how many spots are up for a vote in your live outing, for Explore's banner
-export const votingNow = async () => (await supabase.from('outing_suggestions').select('outings!inner(ended_at)', { count: 'exact', head: true })
-  .is('outings.ended_at', null).throwOnError()).count ?? 0;
+// your own suggestion only (the database checks); anyone's votes for it go too
+export async function unsuggest(outingId: string, placeId: string) {
+  // nothing deleted: not yours, or a new stop already cleared the round
+  const { data, error } = await supabase.from('outing_suggestions').delete().eq('outing_id', outingId).eq('place_id', placeId).select('place_id');
+  if (error || !data.length) throw new Error("Couldn't take it back. Try again.");
+}
 // placeId null takes your vote back
 export const vote = async (outingId: string, placeId: string | null) => void (await (placeId
   ? supabase.from('outing_votes').upsert({ outing_id: outingId, place_id: placeId })
