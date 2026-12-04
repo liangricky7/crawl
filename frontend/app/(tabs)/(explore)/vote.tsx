@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { fetchPlace, photo, placeCache } from '../../../src/api';
 import { useSession } from '../../../src/auth';
 import { MODE_META } from '../../../src/FilterBar';
 import { fastest, metaPrefix, names } from '../../../src/format';
-import { goHereNext, initials, nameOf, setNextOrigin, vote, winner } from '../../../src/outings';
+import { breakTie, goHereNext, initials, nameOf, setNextOrigin, tied, vote, winner } from '../../../src/outings';
 import { Close, Sheet } from '../../../src/Sheet';
 import { refreshLive, useLive } from '../../../src/live';
 import { colors, ui } from '../../../src/theme';
@@ -34,13 +34,25 @@ export default function VoteSheet() {
     setBusy(true);
     f().then(() => refreshLive(), () => setError("Couldn't save that. Try again.")).finally(() => setBusy(false));
   };
-  const leader = (list[0]?.voters.length ?? 0) > (list[1]?.voters.length ?? 0) ? list[0] : undefined; // none while tied
-  const mine = list.find(s => me && s.voters.includes(me))?.place_id;
   const n = live?.members.length ?? 1, voted = list.reduce((t, s) => t + s.voters.length, 0);
+  const ties = tied(list, n), coin = ties.length === 2;
+  // a pick that lands while the sheet is open plays the coin or wheel; one made before it opened just shows.
+  // Decided while drawing, not in an effect: the coin reads it once, the moment it appears.
+  // Each flip has its own time, so flipping again replays even when it lands on the same spot.
+  const opened = useRef<string | null | undefined>(undefined);
+  if (live && opened.current === undefined) opened.current = live.tie_flipped_at;
+  const play = !!live?.tie_pick && live.tie_flipped_at !== opened.current;
+  // the result stays hidden (no highlight, no Go) until the coin lands
+  const [landed, setLanded] = useState<string | null>(null);
+  const pick = ties.find(s => s.place_id === live?.tie_pick); // only while it's still tied: a vote may have just reopened it
+  const flipping = !!pick && play && landed !== live?.tie_flipped_at;
+  const picked = flipping ? undefined : pick;
+  const leader = picked ?? ((list[0]?.voters.length ?? 0) > (list[1]?.voters.length ?? 0) ? list[0] : undefined); // none while tied
+  const mine = list.find(s => me && s.voters.includes(me))?.place_id;
   const owner = !!me && live?.user_id === me;
   const owners = live?.members.find(m => m.user_id === live.user_id)?.name ?? 'The owner';
   // the owner's executive decision: their own pick, else the leader
-  const target = winner(list, n) ?? (owner ? list.find(s => s.place_id === mine) ?? leader : undefined);
+  const target = flipping ? undefined : picked ?? winner(list, n) ?? (owner ? list.find(s => s.place_id === mine) ?? leader : undefined);
   const targetPlace = target && placeCache.get(target.place_id);
   const go = () => act(async () => {
     await goHereNext(target!.place_id, live!.id);
@@ -63,6 +75,11 @@ export default function VoteSheet() {
       {live === undefined && !failed && <ActivityIndicator color={colors.accent} />}
       {live === null && <Text style={ui.sub}>Start or join an outing to vote on stops with your group.</Text>}
       {live && list.length === 0 && <Text style={ui.sub}>No suggestions yet. Search in Explore and tap Suggest on a spot.</Text>}
+
+      {live && pick && (
+        <TieBreak key={live.tie_flipped_at ?? ''} names={ties.map(s => placeCache.get(s.place_id)?.name ?? 'Suggested spot')}
+          win={ties.indexOf(pick)} play={play} done={!flipping} onDone={() => setLanded(live.tie_flipped_at)} />
+      )}
 
       {list.length > 0 && (
         <ScrollView style={{ maxHeight: 400 }} contentContainerStyle={{ gap: 12 }}>
@@ -113,16 +130,23 @@ export default function VoteSheet() {
       {/* ponytail: no Nudge until push notifications (P3) */}
       {live && (
         <View style={styles.row}>
-          <Pressable onPress={() => router.dismissTo('/')} style={[ui.ghost, { flex: 1, paddingHorizontal: 8 }]} accessibilityRole="button"
-            accessibilityHint="Back to the map to find a spot">
-            <Text style={[ui.ghostText, { fontSize: 15 }]}>Suggest a spot</Text>
-          </Pressable>
+          {owner && ties.length > 0 ? (
+            <Pressable onPress={() => act(() => breakTie(live.id, !!pick))} disabled={busy} style={[ui.ghost, { flex: 1, paddingHorizontal: 8 }]}
+              accessibilityRole="button" accessibilityHint="Picks one of the tied spots at random for everyone">
+              <Text style={[ui.ghostText, { fontSize: 15 }]}>{coin ? (pick ? 'Flip again' : 'Flip a coin') : pick ? 'Spin again' : 'Spin the wheel'}</Text>
+            </Pressable>
+          ) : (
+            <Pressable onPress={() => router.dismissTo('/')} style={[ui.ghost, { flex: 1, paddingHorizontal: 8 }]} accessibilityRole="button"
+              accessibilityHint="Back to the map to find a spot">
+              <Text style={[ui.ghostText, { fontSize: 15 }]}>Suggest a spot</Text>
+            </Pressable>
+          )}
           {list.length > 0 && (
             <Pressable onPress={go} disabled={!target || busy} style={[ui.cta, { flex: 1.3, paddingHorizontal: 8 }, (!target || busy) && { backgroundColor: colors.muted }]}
               accessibilityRole="button">
               <Text style={[ui.ctaText, { fontSize: 15 }]} numberOfLines={1}>
-                {target ? `Go to ${targetPlace?.name ?? 'this spot'}` : owner ? 'Vote to pick a spot'
-                  : voted === n ? `Tied. ${owners} decides` : `${voted} of ${n} voted`}
+                {target ? `Go to ${targetPlace?.name ?? 'this spot'}` : flipping ? (coin ? 'Flipping…' : 'Spinning…') : owner ? 'Vote to pick a spot'
+                  : voted === n ? `Tied. ${owners} ${coin ? 'flips a coin' : 'spins the wheel'}` : `${voted} of ${n} voted`}
               </Text>
             </Pressable>
           )}
@@ -132,7 +156,77 @@ export default function VoteSheet() {
   );
 }
 
+// The owner's tie-break: a coin for two spots, a wheel for more. Every phone takes the same steps and stops on the
+// server's pick, so the group watches one result.
+function TieBreak({ names, win, play, done, onDone }: { names: string[]; win: number; play: boolean; done: boolean; onDone: () => void }) {
+  const coin = names.length === 2;
+  const [at, setAt] = useState(play ? 0 : win);
+  const turn = useRef(new Animated.Value(0)).current, toss = useRef(new Animated.Value(0)).current;
+  const result = `The ${coin ? 'coin' : 'wheel'} picked ${names[win]}`;
+  useEffect(() => {
+    if (!play) return;
+    const steps = names.length * 4 + win; // whole laps, then on to the winner
+    const ms = (k: number) => 80 + 420 * (k / steps) ** 3; // slows to a stop
+    let k = 0, t: ReturnType<typeof setTimeout>, air = 0, dead = false; // dead: gone (closed, or flipped again)
+    for (let i = 1; i <= steps; i++) air += ms(i);
+    const finish = () => { onDone(); AccessibilityInfo.announceForAccessibility(result); };
+    const tick = () => {
+      const d = ms(++k);
+      turn.setValue(0);
+      Animated.timing(turn, { toValue: 1, duration: d, useNativeDriver: true }).start();
+      // the name changes mid-turn, when the coin is edge-on
+      t = setTimeout(() => { setAt(k % names.length); t = setTimeout(k < steps ? tick : finish, d / 2); }, d / 2);
+    };
+    AccessibilityInfo.isReduceMotionEnabled().then(still => {
+      if (dead) return;
+      if (still) { setAt(win); finish(); return; }
+      // the coin goes up fast, then falls and bounces where it lands, flipping all the way
+      if (coin) Animated.sequence([
+        Animated.timing(toss, { toValue: 1, duration: air * 0.4, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(toss, { toValue: 0, duration: air * 0.6, easing: Easing.bounce, useNativeDriver: true }),
+      ]).start();
+      tick();
+    });
+    return () => { dead = true; clearTimeout(t); turn.stopAnimation(); toss.stopAnimation(); };
+  }, []);
+  const name = <Text style={styles.discText} numberOfLines={3}>{names[at]}</Text>;
+  return (
+    <View style={styles.tie}>
+      {coin ? (
+        <View>
+          {/* end over end, faked in 2D: a real 3D tilt (rotateX) slices through the sheet on iOS. Its height follows
+              the cosine of the turn, and the face darkens as it goes edge-on. */}
+          <Animated.View style={[styles.disc, styles.coin, { transform: [
+            { translateY: toss.interpolate({ inputRange: [0, 1], outputRange: [0, -56] }) },
+            { scaleY: turn.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [1, 0.71, 0.02, 0.71, 1] }) },
+          ] }]}>
+            {name}
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.shade,
+              { opacity: turn.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 0.35, 0] }) }]} />
+          </Animated.View>
+          <Animated.View style={[styles.shadow, { opacity: toss.interpolate({ inputRange: [0, 1], outputRange: [0.18, 0.06] }),
+            transform: [{ scale: toss.interpolate({ inputRange: [0, 1], outputRange: [1, 0.5] }) }] }]} />
+        </View>
+      ) : (
+        <View style={styles.disc}>
+          <Animated.View style={[StyleSheet.absoluteFill, styles.wheel, { transform: [
+            { rotate: turn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${360 / names.length}deg`] }) }] }]} />
+          {name}
+        </View>
+      )}
+      <Text style={ui.bold}>{done ? result : coin ? 'Flipping…' : 'Spinning…'}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  tie: { alignItems: 'center', gap: 10, paddingVertical: 4 },
+  disc: { width: 128, height: 128, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  coin: { borderRadius: 64, backgroundColor: colors.swatches[0], borderWidth: 5, borderColor: '#E8A917' }, // a darker rim
+  shade: { borderRadius: 64, backgroundColor: colors.ink },
+  shadow: { alignSelf: 'center', width: 96, height: 12, borderRadius: 48, marginTop: 6, backgroundColor: colors.ink },
+  wheel: { borderRadius: 64, borderWidth: 6, borderStyle: 'dashed', borderColor: colors.red },
+  discText: { fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'center' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   h1: { fontSize: 26, fontWeight: '700', color: colors.ink },
   card: { padding: 12, paddingLeft: 14, gap: 8, borderRadius: 16, borderWidth: 2, borderColor: colors.line, backgroundColor: colors.white },

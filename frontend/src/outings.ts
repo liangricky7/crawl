@@ -14,10 +14,11 @@ export const nameOf = (members: Member[], uid: string, me?: string) => (uid === 
 // members: who's in it now; everyone: also who left early (left_at), for History
 export type Outing = {
   id: string; user_id: string; name: string; started_at: string; ended_at: string | null; join_code: string;
+  tie_pick: string | null; tie_flipped_at: string | null; // the owner's coin flip or wheel: its pick, and when (20261202080000)
   stops: string[]; members: Member[]; everyone: (Member & { left_at: string | null })[];
 };
 
-const cols = 'id, user_id, name, started_at, ended_at, join_code, outing_stops(place_id), outing_members(user_id, name, left_at)';
+const cols = 'id, user_id, name, started_at, ended_at, join_code, tie_pick, tie_flipped_at, outing_stops(place_id), outing_members(user_id, name, left_at)';
 type Row = Omit<Outing, 'stops' | 'members' | 'everyone'> & { outing_stops: { place_id: string }[]; outing_members: Outing['everyone'] };
 const toOuting = ({ outing_stops, outing_members, ...o }: Row): Outing =>
   ({ ...o, stops: outing_stops.map(s => s.place_id), members: outing_members.filter(m => !m.left_at), everyone: outing_members });
@@ -100,11 +101,19 @@ async function getVote(outingId: string): Promise<Suggestion[]> {
     .sort((a, b) => b.voters.length - a.voters.length);
 }
 // the spot the vote settled on: more than half the group, or everyone voted and it has the most (list is most votes
-// first). Until then only the owner can add the next stop; the database checks the same (vote_settled).
+// first). Until then only the owner can add the next stop; the database checks the same (vote_settled, which also
+// takes the tie-break's pick).
 export function winner(list: Suggestion[], members: number) {
   const [a, b] = list, total = list.reduce((t, s) => t + s.voters.length, 0);
   return a && (a.voters.length * 2 > members || (total === members && a.voters.length > (b?.voters.length ?? 0))) ? a : undefined;
 }
+// everyone voted and the most votes are shared: the spots the owner's coin or wheel picks from
+export const tied = (list: Suggestion[], members: number) => {
+  const top = list[0]?.voters.length ?? 0, t = list.filter(s => s.voters.length === top);
+  return t.length > 1 && list.reduce((n, s) => n + s.voters.length, 0) === members ? t : [];
+};
+// the server picks at random and saves it, so every phone shows the same result; again flips once more
+export const breakTie = async (id: string, again = false) => void (await supabase.rpc('break_tie', { o: id, again }).throwOnError());
 // the live outing and, in a group, what's up for its vote
 export async function getLiveVote() {
   const outing = await getLiveOuting();
