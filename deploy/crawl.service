@@ -1,0 +1,17 @@
+# The backend as a service on the Droplet: starts on boot, restarts if it crashes.
+# Install: sudo cp deploy/crawl.service /etc/systemd/system/ && sudo systemctl enable --now crawl
+[Unit]
+Description=Crawl backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=crawl
+WorkingDirectory=/opt/crawl/backend
+# the keys (same names as .env.example), readable only by root
+EnvironmentFile=/etc/crawl.env
+ExecStart=/usr/bin/node --import tsx src/index.ts
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
