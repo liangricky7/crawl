@@ -13,7 +13,8 @@ for (const k of ['TRAVELTIME_APP_ID', 'TRAVELTIME_API_KEY', 'GOOGLE_PLACES_API_K
 declare module 'fastify' { interface FastifyRequest { user: string | null } }
 
 // no automatic HEAD routes: each HEAD was a second billed call with its own rate-limit count
-const app = Fastify({ logger: true, exposeHeadRoutes: false });
+// trust X-Forwarded-For only from Caddy on the same machine, so req.ip is the phone's IP, not the proxy's
+const app = Fastify({ logger: true, exposeHeadRoutes: false, trustProxy: '127.0.0.1' });
 // counted per signed-in user, per IP otherwise; runs at preHandler so the user is known by then.
 // ponytail: in-memory, so limits reset on restart and don't share across servers; add a Redis store when there's more than one
 app.register(rateLimit, { max: 30, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: req => req.user ?? req.ip });
