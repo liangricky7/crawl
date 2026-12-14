@@ -1,13 +1,14 @@
-# Checks every pull request and every push to main. No secrets: nothing here calls Google, TravelTime or the
-# hosted Supabase project.
+# Checks every pull request and every push to main, then deploys main to the Droplet once every check passes.
+# The checks use no secrets: nothing calls Google, TravelTime or the hosted Supabase project. Only the deploy job
+# reads secrets, and it never runs for pull requests.
 name: CI
 on:
   pull_request:
   push:
     branches: [main]
-concurrency: # a newer push to the same branch cancels the older run
+concurrency: # a newer push to a PR branch cancels the older run; main runs finish, so a deploy is never cut off
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   frontend:
@@ -40,3 +41,16 @@ jobs:
       - uses: supabase/setup-cli@v1
         with: { version: latest }
       - run: supabase db start
+
+  # SSHes into the Droplet with a key that can only run crawl-update (see deploy/update.sh), one deploy at a time
+  deploy:
+    needs: [frontend, backend, migrations]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: { group: deploy, cancel-in-progress: false }
+    env: { KEY: '${{ secrets.DEPLOY_KEY }}', KNOWN_HOSTS: '${{ secrets.DEPLOY_KNOWN_HOSTS }}', HOST: '${{ secrets.DEPLOY_HOST }}' }
+    steps:
+      - run: |
+          install -m 600 /dev/null key && printf '%s\n' "$KEY" > key
+          printf '%s\n' "$KNOWN_HOSTS" > known_hosts
+          ssh -i key -o UserKnownHostsFile=known_hosts -o StrictHostKeyChecking=yes "root@$HOST"
