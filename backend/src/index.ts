@@ -118,5 +118,5 @@ app.register(async api => {
   }, async (req, reply) => reply.header('Cache-Control', 'public, max-age=3600').redirect(await photoUrl(req.query.name, req.query.w)));
 });
 
-// 0.0.0.0 so a phone on the same Wi-Fi can reach it
-app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 3000) });
+// 0.0.0.0 so a phone on the same Wi-Fi can reach it; the Droplet sets HOST=127.0.0.1 so only Caddy can (HTTPS only)
+app.listen({ host: process.env.HOST ?? '0.0.0.0', port: Number(process.env.PORT ?? 3000) });
