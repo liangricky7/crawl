@@ -14,6 +14,11 @@ ExecStart=/usr/bin/node --import tsx src/index.ts
 Restart=always
 # without a pause, a crash on start (e.g. a missing key) uses up systemd's 5 tries in half a second and it stops retrying
 RestartSec=5
+# if the backend were ever compromised, it still can't change its own code or anything else on disk
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target
