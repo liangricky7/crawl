@@ -1,6 +1,6 @@
 # Caddy serves HTTPS (it gets the certificate itself) and passes requests to the backend.
-# Replace the name with your domain, or with the Droplet's IP in dashes plus .sslip.io (e.g. 203-0-113-7.sslip.io).
-# Install: sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+# Change the name to your domain, or to the Droplet's IP in dashes plus .sslip.io (e.g. 164-92-10-25.sslip.io), then:
+# sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
 api.example.com {
 	reverse_proxy 127.0.0.1:3000
 }
