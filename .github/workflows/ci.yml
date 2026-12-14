@@ -42,15 +42,15 @@ jobs:
         with: { version: latest }
       - run: supabase db start
 
-  # SSHes into the Droplet with a key that can only run crawl-update (see deploy/update.sh), one deploy at a time
+  # SSHes into the Droplet with a key that can only run crawl-update (see deploy/update.sh) and passes the commit these
+  # checks just passed, so a newer, unchecked push to main never goes out early. Main runs already go one at a time.
   deploy:
     needs: [frontend, backend, migrations]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    concurrency: { group: deploy, cancel-in-progress: false }
     env: { KEY: '${{ secrets.DEPLOY_KEY }}', KNOWN_HOSTS: '${{ secrets.DEPLOY_KNOWN_HOSTS }}', HOST: '${{ secrets.DEPLOY_HOST }}' }
     steps:
       - run: |
           install -m 600 /dev/null key && printf '%s\n' "$KEY" > key
           printf '%s\n' "$KNOWN_HOSTS" > known_hosts
-          ssh -i key -o UserKnownHostsFile=known_hosts -o StrictHostKeyChecking=yes "root@$HOST"
+          ssh -i key -o UserKnownHostsFile=known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15 "root@$HOST" "$GITHUB_SHA"
