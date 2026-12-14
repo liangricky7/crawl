@@ -8,6 +8,8 @@ User=crawl
 WorkingDirectory=/opt/crawl/backend
 # the keys (same names as .env.example); chmod 600 and root-owned, systemd reads it before switching to crawl
 EnvironmentFile=/etc/crawl.env
+# only Caddy on this machine reaches the backend; nothing outside gets plain HTTP on :3000
+Environment=HOST=127.0.0.1
 ExecStart=/usr/bin/node --import tsx src/index.ts
 Restart=always
 # without a pause, a crash on start (e.g. a missing key) uses up systemd's 5 tries in half a second and it stops retrying
