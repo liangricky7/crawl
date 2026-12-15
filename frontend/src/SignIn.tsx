@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { signInWithGoogle, supabase } from './auth';
+import { Captcha, captchaOn } from './Captcha';
 import { B, Or, colors, ui } from './theme';
 
 // Shown in place of the tabs until there's a session (see app/(tabs)/_layout.tsx). Google, or email + password.
@@ -11,6 +12,8 @@ export function SignIn() {
   const [creating, setCreating] = useState(false); // false = sign in, true = create account
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaKey, setCaptchaKey] = useState(0); // bumped to remount the widget: each token works once
 
   // the tabs replace this screen on their own once a session exists
   const run = async (f: () => Promise<string | null | void>) => {
@@ -26,9 +29,11 @@ export function SignIn() {
     }
   };
   const google = () => run(signInWithGoogle);
-  const empty = !email.trim() || !password;
-  const submit = () => run(async () => {
-    const creds = { email: email.trim(), password };
+  const empty = !email.trim() || !password || (captchaOn && !captchaToken);
+  const submit = () => !empty && run(async () => { // Return on the keyboard skips the disabled button
+    const creds = { email: email.trim(), password, options: { captchaToken: captchaToken || undefined } };
+    setCaptchaToken('');
+    setCaptchaKey(k => k + 1); // spent, win or lose
     const { data, error } = await (creating ? supabase.auth.signUp(creds) : supabase.auth.signInWithPassword(creds));
     if (error) throw error;
     // only sign-up comes back without a session: Supabase's "Confirm email" is on, so the account waits for that link
@@ -59,6 +64,7 @@ export function SignIn() {
           autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="emailAddress" style={styles.input} />
         <TextInput value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={colors.muted} accessibilityLabel="Password"
           secureTextEntry textContentType={creating ? 'newPassword' : 'password'} onSubmitEditing={submit} style={styles.input} />
+        <Captcha key={captchaKey} onToken={setCaptchaToken} />
         <Pressable onPress={submit} disabled={busy || empty} accessibilityRole="button" style={[ui.cta, empty && { opacity: 0.5 }]}>
           {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={ui.ctaText}>{creating ? 'Create account' : 'Sign in'}</Text>}
         </Pressable>
