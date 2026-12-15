@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { signInWithGoogle, supabase } from './auth';
 import { Captcha, captchaOn } from './Captcha';
@@ -42,6 +42,8 @@ export function SignIn() {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.back}>
+      {/* a tap anywhere that isn't a field or button closes the keyboard */}
+      <Pressable style={{ flex: 1 }} onPress={Keyboard.dismiss} accessible={false}>
       {/* the reachable area around you, the app's one idea */}
       <View style={styles.top} accessible={false}>
         <View style={styles.area} />
@@ -76,6 +78,7 @@ export function SignIn() {
           </Text>
         </Pressable>
       </View>
+      </Pressable>
     </KeyboardAvoidingView>
   );
 }
